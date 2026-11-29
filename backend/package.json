@@ -26,6 +26,8 @@
     "jose": "^6.0.8",
     "libphonenumber-js": "^1.12.0",
     "pg": "^8.13.1",
+    "sql.js": "^1.13.0",
+    "tracebackend": "file:..",
     "zod": "^3.24.2"
   },
   "devDependencies": {

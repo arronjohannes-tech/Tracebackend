@@ -16,9 +16,15 @@ import {
     createSatelliteBackgroundService,
     parseBackgroundBbox,
 } from "../services/satellite-background-service.js";
+import { createGeoPackageImportService } from "../services/geopackage-import-service.js";
 
 const idParams = z.object({ id: uuidSchema });
 const itemParams = z.object({ id: uuidSchema, plotId: uuidSchema });
+const geopackageConvertSchema = z.object({
+    fileName: z.string().trim().min(1).max(200).optional(),
+    contentBase64: z.string().trim().min(1).max(20_000_000),
+    layers: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
+});
 const queryWithoutOrganization = (query: unknown) => {
     const { organizationId: _ignored, ...rest } = (query ?? {}) as Record<string, unknown>;
     return rest;
@@ -34,6 +40,7 @@ export async function registerPlotRoutes(
     const geometryService = createPlotGeometryService(pool);
     const backgroundService = createSatelliteBackgroundService(pool, config);
     const googleMaps = createGoogleMapsService(pool, config);
+    const geopackageImport = createGeoPackageImportService();
     const secured = { preHandler: authenticate };
     const writers = ["system_admin", "org_admin", "reviewer"] as const;
 
@@ -63,6 +70,15 @@ export async function registerPlotRoutes(
     app.get("/api/v1/plots/:id/versions", secured, async (request, reply) => {
         const { id } = parse(idParams, request.params);
         return sendData(reply, await geometryService.versions(authOf(request), organizationFromRequest(request), id));
+    });
+
+    app.post("/api/v1/plots/geopackage/convert", {
+        preHandler: authenticate,
+        bodyLimit: 12 * 1024 * 1024,
+        config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+    }, async (request, reply) => {
+        const body = parse(geopackageConvertSchema, request.body);
+        return sendData(reply, await geopackageImport.convert(body));
     });
 
     app.put("/api/v1/plots/:id/geometry", secured, async (request, reply) => {

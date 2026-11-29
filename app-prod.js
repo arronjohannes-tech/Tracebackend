@@ -1363,9 +1363,33 @@ function endPolygonDrag() {
   return true;
 }
 
+const geopackageFile = (file) => /\.gpkg$/i.test(file?.name || "");
+
+function bytesToBase64(bytes) {
+  const chunk = 0x8000;
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunk));
+  }
+  return btoa(binary);
+}
+
 async function addPolygonFromFile(file) {
-  const text = await file.text();
-  const parsed = JSON.parse(text);
+  let parsed;
+  if (geopackageFile(file)) {
+    const payload = await file.arrayBuffer();
+    const converted = await api("/api/v1/plots/geopackage/convert", {
+      method: "POST",
+      body: {
+        fileName: file.name,
+        contentBase64: bytesToBase64(new Uint8Array(payload)),
+      },
+    });
+    parsed = converted.geojson;
+  } else {
+    const text = await file.text();
+    parsed = JSON.parse(text);
+  }
   const rings = ringsFromGeoJson(parsed).map((ring) => normalizePolygonRing(ring));
   if (!rings.length) throw new Error(t("prod.polygonAudit.noPolygons"));
   rings.forEach((ring) => createPolygonAuditItem(ring, "upload"));
