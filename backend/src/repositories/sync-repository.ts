@@ -10,6 +10,7 @@ export function supplierJson(row: Record<string, unknown>) {
     id: row.id,
     revision: Number(row.revision),
     name: row.name,
+    type: typeof row.supplier_type === "string" ? row.supplier_type : "",
     region: row.region,
     producerCount: row.producer_count,
     plotCount: row.plot_count,
@@ -105,11 +106,11 @@ export async function applySupplier(
   if (!existing && operation.baseVersion !== 0) throw conflict("ENTITY_VERSION_MISSING", "The referenced base version does not exist.");
   const row = await queryOne<Record<string, unknown>>(client,
     `INSERT INTO suppliers(
-       id, organization_id, name, region, producer_count, plot_count, source_updated_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+       id, organization_id, name, supplier_type, region, producer_count, plot_count, source_updated_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (organization_id, id) DO UPDATE SET
        revision = suppliers.revision + 1,
-       name = EXCLUDED.name, region = EXCLUDED.region,
+       name = EXCLUDED.name, supplier_type = EXCLUDED.supplier_type, region = EXCLUDED.region,
        producer_count = EXCLUDED.producer_count, plot_count = EXCLUDED.plot_count,
        source_updated_at = EXCLUDED.source_updated_at
      RETURNING *`,
@@ -117,6 +118,7 @@ export async function applySupplier(
       operation.entityId,
       organizationId,
       operation.payload.name,
+      operation.payload.type,
       operation.payload.region,
       operation.payload.producerCount,
       operation.payload.plotCount,

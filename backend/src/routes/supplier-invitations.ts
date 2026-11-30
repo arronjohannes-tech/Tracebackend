@@ -19,6 +19,7 @@ const invitationSchema = z.object({
 const tokenSchema = z.object({ token: z.string().min(32).max(256) });
 const registrationSchema = tokenSchema.extend({
     legalName: z.string().trim().min(2).max(200),
+    supplierType: z.string().trim().max(100).default(""),
     tradingName: z.string().trim().max(200).default(""),
     registrationNumber: z.string().trim().min(1).max(100),
     taxId: z.string().trim().max(100).default(""),
@@ -146,12 +147,12 @@ export async function registerSupplierInvitationRoutes(
             assertUsable(invitation);
             const supplier = await queryOne<Record<string, unknown>>(client,
                 `INSERT INTO suppliers (id, organization_id, name, trading_name, registration_number, tax_id,
-           country_code, region, street_address, city, postal_code, contact_name, contact_email,
+           supplier_type, country_code, region, street_address, city, postal_code, contact_name, contact_email,
            contact_phone, website, source_updated_at)
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now())
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now())
          RETURNING *`,
                 [invitation.organization_id, body.legalName, body.tradingName, body.registrationNumber,
-                body.taxId, body.countryCode, body.region, body.streetAddress, body.city, body.postalCode,
+                body.taxId, body.supplierType, body.countryCode, body.region, body.streetAddress, body.city, body.postalCode,
                 body.contactName, invitation.email, body.contactPhone, body.website]);
             const user = await queryOne<{ id: string }>(client,
                 `INSERT INTO users (organization_id, email, display_name, password_hash, role)

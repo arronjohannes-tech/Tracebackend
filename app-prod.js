@@ -667,13 +667,14 @@ function renderSuppliers() {
     ? suppliers.map((supplier) => `
         <tr data-detail="supplier" data-id="${escapeHtml(supplier.id)}" tabindex="0">
           <td><strong>${escapeHtml(supplier.name)}</strong><small>${escapeHtml(supplier.registrationNumber || shortId(supplier.id))}</small></td>
+          <td>${escapeHtml(supplier.type || "—")}</td>
           <td>${escapeHtml(supplier.countryCode || supplier.region || "—")}</td>
           <td>${formatNumber(supplier.producerCount, 0)}</td>
           <td>${formatNumber(supplier.plotCount, 0)}</td>
           <td><strong>${escapeHtml(supplier.contactName || "—")}</strong><small>${escapeHtml(supplier.contactEmail ?? "")}</small></td>
           <td>${escapeHtml(formatDateTime(supplier.updatedAt))}</td>
         </tr>`).join("")
-    : emptyRow(6, "prod.supplier.empty");
+    : emptyRow(7, "prod.supplier.empty");
 }
 
 const scopeText = (correction) => {
@@ -2231,6 +2232,7 @@ function buildDetail(kind, id) {
       eyebrow: t("prod.detail.supplier"), title: s.name,
       rows: [
         [t("prod.f.tradingName"), s.tradingName],
+        [t("prod.common.type"), s.type],
         [t("prod.f.registrationNumber"), s.registrationNumber],
         [t("prod.f.taxId"), s.taxId],
         [t("prod.f.region"), s.region],

@@ -2,6 +2,7 @@ import { z } from "zod";
 const supplierPayload = z.object({
   id: z.string().uuid(),
   name: z.string().trim().min(1).max(200),
+  type: z.string().trim().max(100).default(""),
   region: z.string().max(200),
   producerCount: z.number().int().min(0),
   plotCount: z.number().int().min(0),

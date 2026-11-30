@@ -11,6 +11,7 @@ export type DashboardRow = {
     suppliers: Array<{
         id: string;
         name: string;
+        type: string;
         region: string;
         producerCount: number;
         plotCount: number;
@@ -95,13 +96,13 @@ export async function getDashboard(client: PoolClient, organizationId: string): 
       (SELECT count(*)::int FROM shipments WHERE organization_id = $1) AS shipment_count
   `, [organizationId]);
     const suppliers = await queryMany<{
-        id: string; name: string; region: string; producer_count: number; plot_count: number; revision: number;
+        id: string; name: string; supplier_type: string; region: string; producer_count: number; plot_count: number; revision: number;
         trading_name: string; registration_number: string; tax_id: string; country_code: string;
         street_address: string; city: string; postal_code: string; contact_name: string;
         contact_email: string | null; contact_phone: string; website: string;
         created_at: Date; source_updated_at: Date;
     }>(client, `
-    SELECT id, name, region, producer_count, plot_count, revision, trading_name, registration_number,
+    SELECT id, name, supplier_type, region, producer_count, plot_count, revision, trading_name, registration_number,
            tax_id, country_code, street_address, city, postal_code, contact_name, contact_email,
            contact_phone, website, created_at, source_updated_at
       FROM suppliers WHERE organization_id = $1 ORDER BY source_updated_at DESC LIMIT 100
@@ -167,7 +168,7 @@ export async function getDashboard(client: PoolClient, organizationId: string): 
         operationCount: Number(counts?.operation_count ?? 0),
         shipmentCount: Number(counts?.shipment_count ?? 0),
         suppliers: suppliers.map((row) => ({
-            id: row.id, name: row.name, region: row.region,
+            id: row.id, name: row.name, type: row.supplier_type, region: row.region,
             producerCount: Number(row.producer_count), plotCount: Number(row.plot_count),
             revision: Number(row.revision),
             tradingName: row.trading_name, registrationNumber: row.registration_number, taxId: row.tax_id,
