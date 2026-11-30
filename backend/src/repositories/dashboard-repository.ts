@@ -102,7 +102,7 @@ export async function getDashboard(client: PoolClient, organizationId: string): 
         contact_email: string | null; contact_phone: string; website: string;
         created_at: Date; source_updated_at: Date;
     }>(client, `
-    SELECT id, name, supplier_type, region, producer_count, plot_count, revision, trading_name, registration_number,
+    SELECT id, name, COALESCE(to_jsonb(suppliers)->>'supplier_type', '') AS supplier_type, region, producer_count, plot_count, revision, trading_name, registration_number,
            tax_id, country_code, street_address, city, postal_code, contact_name, contact_email,
            contact_phone, website, created_at, source_updated_at
       FROM suppliers WHERE organization_id = $1 ORDER BY source_updated_at DESC LIMIT 100
