@@ -17,6 +17,7 @@ import { encryptSecret } from "../security.js";
 import { roles, type Role } from "../types.js";
 import { createUserManagementService, createUserSchema, updateUserSchema } from "../services/user-management-service.js";
 import { createGoogleMapsService, googleMapsConfigSchema } from "../services/google-maps-service.js";
+import { createEvidencePackGeoPackageService } from "../services/evidence-pack-geopackage-service.js";
 
 const organizationSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -118,6 +119,7 @@ export async function registerAdminRoutes(
   const protectedRoute = { preHandler: authenticate };
   const userManagement = createUserManagementService(pool);
   const googleMaps = createGoogleMapsService(pool, config);
+  const evidencePackGeoPackage = createEvidencePackGeoPackageService(pool, config);
 
   app.get("/api/v1/admin/organizations/:organizationId/google-maps", protectedRoute, async (request, reply) => {
     const { organizationId } = parse(z.object({ organizationId: uuidSchema }), request.params);
@@ -131,6 +133,47 @@ export async function registerAdminRoutes(
     ensureOrgAdministration(request, organizationId);
     return sendData(reply, await googleMaps.save(
       request.auth!, organizationId, parse(googleMapsConfigSchema, request.body), request));
+  });
+
+  app.get("/api/v1/admin/organizations/:organizationId/evidence-pack-geopackage", protectedRoute, async (request, reply) => {
+    const { organizationId } = parse(z.object({ organizationId: uuidSchema }), request.params);
+    ensureOrgAdministration(request, organizationId);
+    return sendData(reply, await evidencePackGeoPackage.getConfig(request.auth!, organizationId));
+  });
+
+  app.put("/api/v1/admin/organizations/:organizationId/evidence-pack-geopackage", protectedRoute, async (request, reply) => {
+    const { organizationId } = parse(z.object({ organizationId: uuidSchema }), request.params);
+    ensureOrgAdministration(request, organizationId);
+    return sendData(reply, await evidencePackGeoPackage.updateConfig(
+      request.auth!,
+      request,
+      organizationId,
+      request.body,
+    ));
+  });
+
+  app.post("/api/v1/admin/organizations/:organizationId/evidence-pack-geopackage/refresh", {
+    ...protectedRoute,
+    config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+  }, async (request, reply) => {
+    const { organizationId } = parse(z.object({ organizationId: uuidSchema }), request.params);
+    ensureOrgAdministration(request, organizationId);
+    return sendData(reply, await evidencePackGeoPackage.refreshFromEndpoint(request.auth!, request, organizationId));
+  });
+
+  app.post("/api/v1/admin/organizations/:organizationId/evidence-pack-geopackage/import", {
+    ...protectedRoute,
+    bodyLimit: 12 * 1024 * 1024,
+    config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+  }, async (request, reply) => {
+    const { organizationId } = parse(z.object({ organizationId: uuidSchema }), request.params);
+    ensureOrgAdministration(request, organizationId);
+    return sendData(reply, await evidencePackGeoPackage.importFromPayload(
+      request.auth!,
+      request,
+      organizationId,
+      request.body,
+    ));
   });
 
   app.get("/api/v1/admin/organizations", protectedRoute, async (request, reply) => {

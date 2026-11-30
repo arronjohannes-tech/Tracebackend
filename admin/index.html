@@ -153,6 +153,27 @@
             <label class="checkbox"><input name="clearClientId" type="checkbox"> Client-ID löschen</label>
             <button type="submit">Konfiguration speichern</button>
           </form>
+
+          <h3>Evidence Pack GeoPackage Service (Äthiopien)</h3>
+          <p class="hint">Konfiguriert den direkten GeoPackage-Endpoint für Schutzgebiete. Der Abruf lädt die Daten
+            serverseitig, speichert sie relational in Neon und stellt sie als PolygonAudit-Endpoint bereit.</p>
+          <p id="evidence-gpkg-status" role="status"></p>
+          <form id="evidence-gpkg-form" class="form-grid admin-only">
+            <label class="checkbox"><input name="enabled" type="checkbox" disabled> Service aktivieren</label>
+            <label>GeoPackage Endpoint (HTTPS)<input name="sourceEndpoint" type="url"
+                placeholder="https://.../aethiopien_schutzgebiete.gpkg" disabled></label>
+            <label>API-Key (optional)<input name="sourceApiKey" type="password"
+                autocomplete="new-password" placeholder="Nur falls Endpoint geschützt ist" disabled></label>
+            <label>API-Key Header<input name="sourceApiKeyHeader" value="Authorization" disabled></label>
+            <label>API-Key Prefix<input name="sourceApiKeyPrefix" value="Bearer " disabled></label>
+            <label>Layer (kommasepariert)<input name="layers" value="waldschutzgebiete,naturschutzgebiete"
+                placeholder="waldschutzgebiete,naturschutzgebiete" disabled></label>
+            <div class="actions">
+              <button type="submit" disabled>Service speichern</button>
+              <button type="button" class="secondary" id="evidence-gpkg-refresh" disabled>Jetzt vom Endpoint laden</button>
+            </div>
+          </form>
+
           <h3>Google Maps (zusätzliche Kartenquelle)</h3>
           <p class="hint">Maps JavaScript API im Google-Cloud-Projekt aktivieren und Abrechnung einrichten.
             Einen eigenen Browser-API-Key mit Website-Beschränkung auf

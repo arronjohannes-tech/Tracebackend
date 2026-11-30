@@ -1127,11 +1127,11 @@ function polygonAuditPlot(item) {
   };
 }
 
-function createPolygonAuditItem(ring, source = "manual") {
+function createPolygonAuditItem(ring, source = "manual", name = null) {
   const id = `poly-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const item = {
     id,
-    name: `Polygon ${polygonAuditItems().length + 1}`,
+    name: name || `Polygon ${polygonAuditItems().length + 1}`,
     source,
     ring,
     result: null,
@@ -1404,6 +1404,34 @@ function addManualPolygon() {
   if (!rings.length) throw new Error(t("prod.polygonAudit.noPolygons"));
   rings.forEach((ring) => createPolygonAuditItem(ring, "manual"));
   input.value = "";
+}
+
+function polygonNameFromProperties(properties, fallbackIndex) {
+  const record = properties && typeof properties === "object" ? properties : {};
+  const keys = ["name", "Name", "NAME", "site_name", "protected_area", "gebiet", "id", "ID"];
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return `Polygon ${fallbackIndex}`;
+}
+
+async function addPolygonFromEvidencePack() {
+  const payload = await api("/api/v1/plots/polygon-audit/evidence-pack");
+  const features = Array.isArray(payload?.geojson?.features) ? payload.geojson.features : [];
+  let added = 0;
+  for (const feature of features) {
+    const rings = ringsFromGeoJson(feature).map((ring) => normalizePolygonRing(ring));
+    if (!rings.length) continue;
+    const baseName = polygonNameFromProperties(feature?.properties, polygonAuditItems().length + 1);
+    for (let index = 0; index < rings.length; index += 1) {
+      const suffix = rings.length > 1 ? ` #${index + 1}` : "";
+      createPolygonAuditItem(rings[index], "evidence_pack", `${baseName}${suffix}`);
+      added += 1;
+    }
+  }
+  if (!added) throw new Error(t("prod.polygonAudit.noEvidence"));
+  return added;
 }
 
 /* ---------- GeoJSON versions ---------- */
@@ -2813,6 +2841,20 @@ document.addEventListener("click", (event) => {
   }
   if (event.target.closest("[data-polygon-upload-trigger]")) {
     $("#polygon-audit-upload")?.click();
+    return;
+  }
+  if (event.target.closest("[data-polygon-evidence-load]")) {
+    void (async () => {
+      try {
+        const added = await addPolygonFromEvidencePack();
+        state.polygonAudit.statusKey = "prod.polygonAudit.loadedEvidence";
+        state.polygonAudit.statusMessage = t("prod.polygonAudit.loadedEvidence", { n: added });
+      } catch (error) {
+        state.polygonAudit.statusKey = "";
+        state.polygonAudit.statusMessage = error.message || t("prod.polygonAudit.invalid");
+      }
+      renderPolygonAuditPanel();
+    })();
     return;
   }
   if (event.target.closest("[data-polygon-manual-add]")) {

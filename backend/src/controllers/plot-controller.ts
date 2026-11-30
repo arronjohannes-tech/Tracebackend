@@ -17,6 +17,7 @@ import {
     parseBackgroundBbox,
 } from "../services/satellite-background-service.js";
 import { createGeoPackageImportService } from "../services/geopackage-import-service.js";
+import { createEvidencePackGeoPackageService } from "../services/evidence-pack-geopackage-service.js";
 
 const idParams = z.object({ id: uuidSchema });
 const itemParams = z.object({ id: uuidSchema, plotId: uuidSchema });
@@ -24,6 +25,9 @@ const geopackageConvertSchema = z.object({
     fileName: z.string().trim().min(1).max(200).optional(),
     contentBase64: z.string().trim().min(1).max(20_000_000),
     layers: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
+});
+const evidencePackLayerQuerySchema = z.object({
+    layers: z.union([z.string(), z.array(z.string())]).optional(),
 });
 const queryWithoutOrganization = (query: unknown) => {
     const { organizationId: _ignored, ...rest } = (query ?? {}) as Record<string, unknown>;
@@ -41,6 +45,7 @@ export async function registerPlotRoutes(
     const backgroundService = createSatelliteBackgroundService(pool, config);
     const googleMaps = createGoogleMapsService(pool, config);
     const geopackageImport = createGeoPackageImportService();
+    const evidencePackGeoPackage = createEvidencePackGeoPackageService(pool, config);
     const secured = { preHandler: authenticate };
     const writers = ["system_admin", "org_admin", "reviewer"] as const;
 
@@ -79,6 +84,17 @@ export async function registerPlotRoutes(
     }, async (request, reply) => {
         const body = parse(geopackageConvertSchema, request.body);
         return sendData(reply, await geopackageImport.convert(body));
+    });
+
+    app.get("/api/v1/plots/polygon-audit/evidence-pack", secured, async (request, reply) => {
+        const { layers } = parse(evidencePackLayerQuerySchema, queryWithoutOrganization(request.query));
+        const selectedLayers = (Array.isArray(layers) ? layers : typeof layers === "string" ? layers.split(",") : [])
+            .map((value) => value.trim()).filter(Boolean);
+        return sendData(reply, await evidencePackGeoPackage.latestFeatureCollection(
+            authOf(request),
+            organizationFromRequest(request),
+            selectedLayers,
+        ));
     });
 
     app.put("/api/v1/plots/:id/geometry", secured, async (request, reply) => {
