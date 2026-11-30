@@ -34,8 +34,6 @@ const CORRECTION_CATEGORIES = ["geometry", "area", "geofence", "duplicate", "evi
 const CHECK_GLYPH = { ok: "✓", fail: "!", pending: "·" };
 const WRITE_ROLES = ["system_admin", "org_admin", "reviewer"];
 const ADMIN_ROLES = ["system_admin", "org_admin"];
-const PLOT_AUDIT_IMAGE_SIZE = 1024;
-const PLOT_AUDIT_CONCURRENCY = 2;
 const STATUS_TONE = {
   planned: "neutral", in_transit: "warning", arrived: "success", cancelled: "danger",
   pending: "neutral", inside: "success", approved: "success", outside: "warning",
@@ -858,115 +856,56 @@ function renderComparison(container, plots, bbox) {
 
 /* ---------- plot audit ---------- */
 
-function decodeBackgroundImage(background) {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = image.naturalWidth;
-      canvas.height = image.naturalHeight;
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context) {
-        reject(new Error("No 2D context available."));
-        return;
-      }
-      context.drawImage(image, 0, 0);
-      resolve(context.getImageData(0, 0, canvas.width, canvas.height));
-    };
-    image.onerror = () => reject(new Error("Image could not be decoded."));
-    image.src = `data:${background.contentType};base64,${background.image}`;
-  });
+function toFiniteNumber(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
 }
 
-function vegetationIndex(imageData) {
-  const { data } = imageData;
-  let sum = 0;
-  let samples = 0;
-  for (let index = 0; index < data.length; index += 16) {
-    const alpha = data[index + 3];
-    if (alpha < 16) continue;
-    const red = data[index];
-    const green = data[index + 1];
-    const blue = data[index + 2];
-    const brightness = (red + green + blue) / 3;
-    if (brightness < 18) continue;
-    sum += (green - (red + blue) / 2) / 255;
-    samples += 1;
-  }
-  return samples ? sum / samples : null;
+function ringToPolygon(ring) {
+  return {
+    type: "Polygon",
+    coordinates: [closeRing(ring)],
+  };
 }
 
-function classifyPlotAudit(change, confidence) {
-  if (change === null || confidence === null) return "unavailable";
-  if (change >= 18 && confidence >= 65) return "high";
-  if (change >= 10 && confidence >= 55) return "medium";
-  return "low";
+function createPlotAuditPayloadFromPlot(plot) {
+  const ring = outerRing(plot);
+  if (!ring || !ring.length) return null;
+  return {
+    id: plot.id,
+    polygon: ringToPolygon(ring),
+    gpsPoints: plot.trackPoints?.length ?? ring.length ?? 0,
+    areaHa: toFiniteNumber(plot.areaHa),
+    geofenceOk: plot.validation?.geofence?.state === "ok",
+  };
 }
 
-function plotAuditConfidence(plot, change) {
-  const gpsPoints = plot.trackPoints?.length ?? outerRing(plot)?.length ?? 0;
-  const gpsScore = Math.min(gpsPoints / 12, 1) * 35;
-  const areaScore = Number(plot.areaHa) > 0 ? 10 : 0;
-  const geofenceScore = plot.validation?.geofence?.state === "ok" ? 10 : 0;
-  const changeScore = change >= 20 ? 10 : change >= 10 ? 5 : 0;
-  return Math.min(99, Math.round(40 + gpsScore + areaScore + geofenceScore + changeScore));
+function createPlotAuditPayloadFromPolygonItem(item) {
+  if (!item.ring?.length) return null;
+  return {
+    id: item.id,
+    polygon: ringToPolygon(item.ring),
+    gpsPoints: item.ring.length,
+    areaHa: null,
+    geofenceOk: false,
+  };
 }
 
-async function analyzePlotEvidence(plot, user, organizationId) {
-  const bbox = plotBbox(plot);
-  if (!bbox || bboxTooLarge(bbox)) {
-    return { level: "unavailable", reason: "prod.audit.tooLarge", gpsPoints: plot.trackPoints?.length ?? 0 };
-  }
+async function runPlotAuditOnServer(items, user, organizationId) {
   try {
-    const [baseline, current] = await Promise.all([
-      api(`/api/v1/plots/satellite-background?bbox=${bbox.join(",")}&size=${PLOT_AUDIT_IMAGE_SIZE}&comparison=baseline`),
-      api(`/api/v1/plots/satellite-background?bbox=${bbox.join(",")}&size=${PLOT_AUDIT_IMAGE_SIZE}&comparison=current`),
-    ]);
+    const response = await api("/api/v1/plots/polygon-audit/run", {
+      method: "POST",
+      body: { items },
+    });
     if (state.user !== user || state.organizationId !== organizationId) return null;
-    if (!/^image\/(jpeg|png)$/.test(baseline?.contentType ?? "")
-      || !/^image\/(jpeg|png)$/.test(current?.contentType ?? "")) {
-      return { level: "unavailable", reason: "prod.audit.unavailable", gpsPoints: plot.trackPoints?.length ?? 0 };
-    }
-    const [baselineData, currentData] = await Promise.all([
-      decodeBackgroundImage(baseline),
-      decodeBackgroundImage(current),
-    ]);
-    if (state.user !== user || state.organizationId !== organizationId) return null;
-    const baselineIndex = vegetationIndex(baselineData);
-    const currentIndex = vegetationIndex(currentData);
-    if (baselineIndex === null || currentIndex === null) {
-      return {
-        level: "unavailable",
-        reason: "prod.audit.unavailable",
-        gpsPoints: plot.trackPoints?.length ?? 0,
-        baselineFrom: baseline.from,
-        baselineTo: baseline.to,
-        currentFrom: current.from,
-        currentTo: current.to,
-      };
-    }
-    const change = Math.max(0, (baselineIndex - currentIndex) * 180);
-    const confidence = plotAuditConfidence(plot, change);
-    return {
-      level: classifyPlotAudit(change, confidence),
-      change,
-      confidence,
-      gpsPoints: plot.trackPoints?.length ?? 0,
-      baselineFrom: baseline.from,
-      baselineTo: baseline.to,
-      currentFrom: current.from,
-      currentTo: current.to,
-    };
+    return new Map((response?.results ?? []).map((entry) => [entry.id, entry]));
   } catch (error) {
     if (state.user !== user || state.organizationId !== organizationId) return null;
     if (error.status === 401) {
       showLogin();
       return null;
     }
-    const reason = error.code === "SATELLITE_NOT_CONFIGURED" ? "prod.audit.notConfigured"
-      : error.code === "SATELLITE_NO_IMAGERY" ? "prod.audit.noImagery"
-        : "prod.audit.unavailable";
-    return { level: "unavailable", reason, gpsPoints: plot.trackPoints?.length ?? 0 };
+    throw error;
   }
 }
 
@@ -1018,8 +957,10 @@ async function runPlotAudit() {
     renderPlotAuditPanel();
     return;
   }
-  const plots = state.plots.filter((plot) => Boolean(plotBbox(plot)));
-  if (!plots.length) {
+  const items = state.plots
+    .map((plot) => createPlotAuditPayloadFromPlot(plot))
+    .filter(Boolean);
+  if (!items.length) {
     state.plotAudit.statusKey = "prod.audit.noPlots";
     state.plotAudit.statusMessage = "";
     state.plotAudit.results.clear();
@@ -1035,26 +976,27 @@ async function runPlotAudit() {
   state.plotAudit.results.clear();
   renderPlotAuditPanel();
 
-  let cursor = 0;
-  const workers = Array.from({ length: Math.min(PLOT_AUDIT_CONCURRENCY, plots.length) }, async () => {
-    while (true) {
-      const index = cursor;
-      cursor += 1;
-      if (index >= plots.length) return;
-      const plot = plots[index];
-      const result = await analyzePlotEvidence(plot, user, organizationId);
-      if (!result || state.user !== user || state.organizationId !== organizationId) return;
-      state.plotAudit.results.set(plot.id, result);
-      renderPlotAuditPanel();
-    }
-  });
-
   try {
-    await Promise.all(workers);
-    if (state.user !== user || state.organizationId !== organizationId) return;
-    const flagged = [...state.plotAudit.results.values()].filter((result) => ["high", "medium"].includes(result.level)).length;
+    const resultMap = await runPlotAuditOnServer(items, user, organizationId);
+    if (!resultMap || state.user !== user || state.organizationId !== organizationId) return;
+    for (const item of items) {
+      const result = resultMap.get(item.id) ?? {
+        level: "unavailable",
+        reason: "prod.audit.unavailable",
+        gpsPoints: item.gpsPoints,
+      };
+      state.plotAudit.results.set(item.id, result);
+    }
+    const flagged = [...state.plotAudit.results.values()]
+      .filter((result) => ["high", "medium"].includes(result.level)).length;
     state.plotAudit.statusKey = "prod.audit.completed";
     state.plotAudit.statusMessage = t("prod.audit.completed", { n: state.plotAudit.results.size, flagged });
+  } catch (error) {
+    const reason = error.code === "SATELLITE_NOT_CONFIGURED" ? "prod.audit.notConfigured"
+      : error.code === "SATELLITE_NO_IMAGERY" ? "prod.audit.noImagery"
+        : "prod.audit.unavailable";
+    state.plotAudit.statusKey = reason;
+    state.plotAudit.statusMessage = "";
   } finally {
     if (state.user === user && state.organizationId === organizationId) {
       state.plotAudit.running = false;
@@ -1141,15 +1083,6 @@ function createPolygonAuditItem(ring, source = "manual", name = null) {
   if (!state.polygonAudit.selectedId) state.polygonAudit.selectedId = id;
 }
 
-async function runSinglePolygonAudit(item) {
-  const result = await analyzePlotEvidence(polygonAuditPlot(item), state.user, state.organizationId);
-  if (!result) return;
-  const current = state.polygonAudit.items.get(item.id);
-  if (!current) return;
-  current.result = result;
-  state.polygonAudit.items.set(item.id, current);
-}
-
 async function runPolygonAudit(itemId = null) {
   if (state.polygonAudit.running || !canRead("plots")) return;
   if (!state.organization?.config?.satelliteEnabled) {
@@ -1158,9 +1091,18 @@ async function runPolygonAudit(itemId = null) {
     renderPolygonAuditPanel();
     return;
   }
-  const items = itemId ? polygonAuditItems().filter((item) => item.id === itemId) : polygonAuditItems();
-  if (!items.length) {
+  const selectedItems = itemId ? polygonAuditItems().filter((item) => item.id === itemId) : polygonAuditItems();
+  if (!selectedItems.length) {
     state.polygonAudit.statusKey = "prod.polygonAudit.empty";
+    state.polygonAudit.statusMessage = "";
+    renderPolygonAuditPanel();
+    return;
+  }
+  const payloadItems = selectedItems
+    .map((item) => createPlotAuditPayloadFromPolygonItem(item))
+    .filter(Boolean);
+  if (!payloadItems.length) {
+    state.polygonAudit.statusKey = "prod.audit.unavailable";
     state.polygonAudit.statusMessage = "";
     renderPolygonAuditPanel();
     return;
@@ -1170,13 +1112,27 @@ async function runPolygonAudit(itemId = null) {
   state.polygonAudit.statusMessage = "";
   renderPolygonAuditPanel();
   try {
-    for (const item of items) {
-      await runSinglePolygonAudit(item);
-      renderPolygonAuditPanel();
+    const resultMap = await runPlotAuditOnServer(payloadItems, state.user, state.organizationId);
+    if (!resultMap) return;
+    for (const item of selectedItems) {
+      const current = state.polygonAudit.items.get(item.id);
+      if (!current) continue;
+      current.result = resultMap.get(item.id) ?? {
+        level: "unavailable",
+        reason: "prod.audit.unavailable",
+        gpsPoints: item.ring?.length ?? 0,
+      };
+      state.polygonAudit.items.set(item.id, current);
     }
-    const flagged = items.filter((item) => ["high", "medium"].includes(item.result?.level)).length;
+    const flagged = selectedItems.filter((item) => ["high", "medium"].includes(item.result?.level)).length;
     state.polygonAudit.statusKey = "prod.audit.completed";
-    state.polygonAudit.statusMessage = t("prod.audit.completed", { n: items.length, flagged });
+    state.polygonAudit.statusMessage = t("prod.audit.completed", { n: selectedItems.length, flagged });
+  } catch (error) {
+    const reason = error.code === "SATELLITE_NOT_CONFIGURED" ? "prod.audit.notConfigured"
+      : error.code === "SATELLITE_NO_IMAGERY" ? "prod.audit.noImagery"
+        : "prod.audit.unavailable";
+    state.polygonAudit.statusKey = reason;
+    state.polygonAudit.statusMessage = "";
   } finally {
     state.polygonAudit.running = false;
     renderPolygonAuditPanel();

@@ -92,6 +92,15 @@ const apiBaseUrl = resolveApiBaseUrl();
 const escapeHtml = (value) => String(value ?? "")
   .replaceAll("&", "&amp;").replaceAll("<", "&lt;")
   .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+const bytesToBase64 = (bytes) => {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    const chunk = bytes.subarray(index, index + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+};
 
 function normalizePath(path) {
   if (/^https?:\/\//i.test(path)) {
@@ -545,10 +554,12 @@ function showGoogleMapsConfig(config) {
 function enableEvidenceGeoPackageForm(enabled) {
   for (const element of $("#evidence-gpkg-form").elements) element.disabled = !enabled;
   $("#evidence-gpkg-refresh").disabled = !enabled;
+  $("#evidence-gpkg-import").disabled = !enabled;
 }
 
 function resetEvidenceGeoPackageForm() {
   $("#evidence-gpkg-form").reset();
+  $("#evidence-gpkg-file").value = "";
   $("#evidence-gpkg-status").textContent = "";
   enableEvidenceGeoPackageForm(false);
 }
@@ -556,6 +567,7 @@ function resetEvidenceGeoPackageForm() {
 function showEvidenceGeoPackageConfig(config) {
   const form = $("#evidence-gpkg-form");
   form.reset();
+  $("#evidence-gpkg-file").value = "";
   form.elements.enabled.checked = config.enabled;
   form.elements.sourceEndpoint.value = config.sourceEndpoint ?? "";
   form.elements.sourceApiKey.value = "";
@@ -869,56 +881,6 @@ $("#google-maps-form").addEventListener("submit", async (event) => {
       method: "PUT",
       body: JSON.stringify(body),
     });
-
-    $("#evidence-gpkg-form").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const organizationId = state.organizationId;
-      const body = {
-        enabled: form.elements.enabled.checked,
-        sourceEndpoint: form.elements.sourceEndpoint.value.trim() || null,
-        sourceApiKey: form.elements.sourceApiKey.value.trim() || undefined,
-        sourceApiKeyHeader: form.elements.sourceApiKeyHeader.value.trim() || "Authorization",
-        sourceApiKeyPrefix: form.elements.sourceApiKeyPrefix.value,
-        layers: form.elements.layers.value.split(",").map((value) => value.trim()).filter(Boolean),
-      };
-      enableEvidenceGeoPackageForm(false);
-      try {
-        const config = await api(`/api/v1/admin/organizations/${organizationId}/evidence-pack-geopackage`, {
-          method: "PUT",
-          body: JSON.stringify(body),
-        });
-        if (state.organizationId === organizationId) showEvidenceGeoPackageConfig(config);
-        message("GeoPackage-Service gespeichert.");
-      } catch (error) {
-        if (state.organizationId === organizationId) $("#evidence-gpkg-status").textContent = error.message;
-        message(error.message, true);
-      } finally {
-        if (state.organizationId === organizationId) enableEvidenceGeoPackageForm(true);
-      }
-    });
-
-    $("#evidence-gpkg-refresh").addEventListener("click", async () => {
-      const organizationId = state.organizationId;
-      enableEvidenceGeoPackageForm(false);
-      $("#evidence-gpkg-status").textContent = "GeoPackage wird vom Endpoint geladen …";
-      try {
-        const result = await api(`/api/v1/admin/organizations/${organizationId}/evidence-pack-geopackage/refresh`, {
-          method: "POST",
-        });
-        if (state.organizationId === organizationId) {
-          $("#evidence-gpkg-status").textContent = `Import erfolgreich: ${result.featureCount} Features, ${result.layers.length} Layer.`;
-          enableEvidenceGeoPackageForm(true);
-        }
-        message("GeoPackage erfolgreich synchronisiert.");
-      } catch (error) {
-        if (state.organizationId === organizationId) {
-          $("#evidence-gpkg-status").textContent = error.message;
-          enableEvidenceGeoPackageForm(true);
-        }
-        message(error.message, true);
-      }
-    });
     if (state.organizationId === organizationId) showGoogleMapsConfig(config);
     message("Google-Maps-Konfiguration gespeichert.");
   } catch (error) {
@@ -926,6 +888,91 @@ $("#google-maps-form").addEventListener("submit", async (event) => {
     message(error.message, true);
   } finally {
     if (state.organizationId === organizationId) enableGoogleMapsForm(true);
+  }
+});
+
+$("#evidence-gpkg-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const organizationId = state.organizationId;
+  const body = {
+    enabled: form.elements.enabled.checked,
+    sourceEndpoint: form.elements.sourceEndpoint.value.trim() || null,
+    sourceApiKey: form.elements.sourceApiKey.value.trim() || undefined,
+    sourceApiKeyHeader: form.elements.sourceApiKeyHeader.value.trim() || "Authorization",
+    sourceApiKeyPrefix: form.elements.sourceApiKeyPrefix.value,
+    layers: form.elements.layers.value.split(",").map((value) => value.trim()).filter(Boolean),
+  };
+  enableEvidenceGeoPackageForm(false);
+  try {
+    const config = await api(`/api/v1/admin/organizations/${organizationId}/evidence-pack-geopackage`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+    if (state.organizationId === organizationId) showEvidenceGeoPackageConfig(config);
+    message("GeoPackage-Service gespeichert.");
+  } catch (error) {
+    if (state.organizationId === organizationId) $("#evidence-gpkg-status").textContent = error.message;
+    message(error.message, true);
+  } finally {
+    if (state.organizationId === organizationId) enableEvidenceGeoPackageForm(true);
+  }
+});
+
+$("#evidence-gpkg-refresh").addEventListener("click", async () => {
+  const organizationId = state.organizationId;
+  enableEvidenceGeoPackageForm(false);
+  $("#evidence-gpkg-status").textContent = "GeoPackage wird vom Endpoint geladen …";
+  try {
+    const result = await api(`/api/v1/admin/organizations/${organizationId}/evidence-pack-geopackage/refresh`, {
+      method: "POST",
+    });
+    if (state.organizationId === organizationId) {
+      $("#evidence-gpkg-status").textContent = `Import erfolgreich: ${result.featureCount} Features, ${result.layers.length} Layer.`;
+      enableEvidenceGeoPackageForm(true);
+    }
+    message("GeoPackage erfolgreich synchronisiert.");
+  } catch (error) {
+    if (state.organizationId === organizationId) {
+      $("#evidence-gpkg-status").textContent = error.message;
+      enableEvidenceGeoPackageForm(true);
+    }
+    message(error.message, true);
+  }
+});
+
+$("#evidence-gpkg-import").addEventListener("click", async () => {
+  const fileInput = $("#evidence-gpkg-file");
+  const file = fileInput.files?.[0];
+  if (!file) {
+    message("Bitte zuerst eine .gpkg Datei auswählen.", true);
+    return;
+  }
+  const organizationId = state.organizationId;
+  const form = $("#evidence-gpkg-form");
+  const layers = form.elements.layers.value.split(",").map((value) => value.trim()).filter(Boolean);
+  enableEvidenceGeoPackageForm(false);
+  $("#evidence-gpkg-status").textContent = "GeoPackage wird hochgeladen und importiert …";
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const result = await api(`/api/v1/admin/organizations/${organizationId}/evidence-pack-geopackage/import`, {
+      method: "POST",
+      body: JSON.stringify({
+        fileName: file.name,
+        contentBase64: bytesToBase64(bytes),
+        layers,
+      }),
+    });
+    if (state.organizationId === organizationId) {
+      $("#evidence-gpkg-status").textContent = `Upload-Import erfolgreich: ${result.featureCount} Features, ${result.layers.length} Layer.`;
+      fileInput.value = "";
+    }
+    message("GeoPackage erfolgreich importiert.");
+  } catch (error) {
+    if (state.organizationId === organizationId) $("#evidence-gpkg-status").textContent = error.message;
+    message(error.message, true);
+  } finally {
+    if (state.organizationId === organizationId) enableEvidenceGeoPackageForm(true);
   }
 });
 

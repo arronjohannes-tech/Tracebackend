@@ -18,6 +18,7 @@ import {
 } from "../services/satellite-background-service.js";
 import { createGeoPackageImportService } from "../services/geopackage-import-service.js";
 import { createEvidencePackGeoPackageService } from "../services/evidence-pack-geopackage-service.js";
+import { createPlotAuditService } from "../services/plot-audit-service.js";
 
 const idParams = z.object({ id: uuidSchema });
 const itemParams = z.object({ id: uuidSchema, plotId: uuidSchema });
@@ -46,6 +47,7 @@ export async function registerPlotRoutes(
     const googleMaps = createGoogleMapsService(pool, config);
     const geopackageImport = createGeoPackageImportService();
     const evidencePackGeoPackage = createEvidencePackGeoPackageService(pool, config);
+    const plotAudit = createPlotAuditService(backgroundService);
     const secured = { preHandler: authenticate };
     const writers = ["system_admin", "org_admin", "reviewer"] as const;
 
@@ -94,6 +96,14 @@ export async function registerPlotRoutes(
             authOf(request),
             organizationFromRequest(request),
             selectedLayers,
+        ));
+    });
+
+    app.post("/api/v1/plots/polygon-audit/run", secured, async (request, reply) => {
+        return sendData(reply, await plotAudit.run(
+            authOf(request),
+            organizationFromRequest(request),
+            parse(plotAudit.requestSchema, request.body),
         ));
     });
 

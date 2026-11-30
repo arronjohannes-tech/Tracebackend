@@ -172,6 +172,12 @@
               <button type="submit" disabled>Service speichern</button>
               <button type="button" class="secondary" id="evidence-gpkg-refresh" disabled>Jetzt vom Endpoint laden</button>
             </div>
+            <label>GeoPackage Datei (.gpkg)
+              <input id="evidence-gpkg-file" name="geopackageFile" type="file" accept=".gpkg,application/geopackage+sqlite3,application/octet-stream" disabled>
+            </label>
+            <div class="actions">
+              <button type="button" class="secondary" id="evidence-gpkg-import" disabled>GeoPackage hochladen & importieren</button>
+            </div>
           </form>
 
           <h3>Google Maps (zusätzliche Kartenquelle)</h3>

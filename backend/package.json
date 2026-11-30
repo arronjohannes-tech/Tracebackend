@@ -24,8 +24,10 @@
     "dotenv": "^16.4.7",
     "fastify": "^5.2.1",
     "jose": "^6.0.8",
+    "jpeg-js": "^0.4.4",
     "libphonenumber-js": "^1.12.0",
     "pg": "^8.13.1",
+    "pngjs": "^7.0.0",
     "sql.js": "^1.13.0",
     "tracebackend": "file:..",
     "zod": "^3.24.2"
@@ -33,6 +35,7 @@
   "devDependencies": {
     "@types/node": "^22.10.10",
     "@types/pg": "^8.11.11",
+    "@types/pngjs": "^6.0.5",
     "embedded-postgres": "^18.4.0-beta.17",
     "node": "^24.21.0",
     "tsx": "^4.19.2",
