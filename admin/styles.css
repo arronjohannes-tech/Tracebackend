@@ -42,6 +42,8 @@ th, td { padding: .65rem; border-bottom: 1px solid #dce5df; text-align: left; ve
 .badge.pending, .badge.rejected { background: #f5dfc5; }
 .actions { display: flex; gap: .4rem; }
 .hint { color: #596c61; font-size: .88rem; }
+.subpanel { margin-top: 1.2rem; padding-top: 1.2rem; border-top: 1px solid #dce5df; }
+.subpanel h3 { margin: 0 0 .75rem; }
 .device-audit-section { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid #dce5df; }
 .audit-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .75rem; margin: 1rem 0; }
 .audit-summary article { padding: .8rem; border-radius: 8px; background: #eef4ef; }

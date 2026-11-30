@@ -50,6 +50,7 @@
         <nav class="tabs" aria-label="Administration">
           <button data-tab="users" class="active">Benutzer</button>
           <button data-tab="config">API / EU</button>
+          <button data-tab="evidence-gpkg">Evidence Pack GeoPackage</button>
           <button data-tab="copernicus">Copernicus Process</button>
           <button data-tab="geofences">Geofences</button>
           <button data-tab="reviews">Freigaben</button>
@@ -154,32 +155,6 @@
             <button type="submit">Konfiguration speichern</button>
           </form>
 
-          <h3>Evidence Pack GeoPackage Service (Äthiopien)</h3>
-          <p class="hint">Konfiguriert den direkten GeoPackage-Endpoint für Schutzgebiete. Der Abruf lädt die Daten
-            serverseitig, speichert sie relational in Neon und stellt sie als PolygonAudit-Endpoint bereit.</p>
-          <p id="evidence-gpkg-status" role="status"></p>
-          <form id="evidence-gpkg-form" class="form-grid admin-only">
-            <label class="checkbox"><input name="enabled" type="checkbox" disabled> Service aktivieren</label>
-            <label>GeoPackage Endpoint (HTTPS)<input name="sourceEndpoint" type="url"
-                placeholder="https://.../aethiopien_schutzgebiete.gpkg" disabled></label>
-            <label>API-Key (optional)<input name="sourceApiKey" type="password"
-                autocomplete="new-password" placeholder="Nur falls Endpoint geschützt ist" disabled></label>
-            <label>API-Key Header<input name="sourceApiKeyHeader" value="Authorization" disabled></label>
-            <label>API-Key Prefix<input name="sourceApiKeyPrefix" value="Bearer " disabled></label>
-            <label>Layer (kommasepariert)<input name="layers" value="waldschutzgebiete,naturschutzgebiete"
-                placeholder="waldschutzgebiete,naturschutzgebiete" disabled></label>
-            <div class="actions">
-              <button type="submit" disabled>Service speichern</button>
-              <button type="button" class="secondary" id="evidence-gpkg-refresh" disabled>Jetzt vom Endpoint laden</button>
-            </div>
-            <label>GeoPackage Datei (.gpkg)
-              <input id="evidence-gpkg-file" name="geopackageFile" type="file" accept=".gpkg,application/geopackage+sqlite3,application/octet-stream" disabled>
-            </label>
-            <div class="actions">
-              <button type="button" class="secondary" id="evidence-gpkg-import" disabled>GeoPackage hochladen & importieren</button>
-            </div>
-          </form>
-
           <h3>Google Maps (zusätzliche Kartenquelle)</h3>
           <p class="hint">Maps JavaScript API im Google-Cloud-Projekt aktivieren und Abrechnung einrichten.
             Einen eigenen Browser-API-Key mit Website-Beschränkung auf
@@ -198,6 +173,46 @@
             <label class="checkbox"><input name="clearApiKey" type="checkbox" disabled> Schlüssel löschen</label>
             <button type="submit" disabled>Google Maps speichern</button>
           </form>
+        </section>
+
+        <section id="tab-evidence-gpkg" class="card tab-panel hidden">
+          <h2>Evidence Pack GeoPackage Service (Äthiopien)</h2>
+          <p class="hint">Konfiguriert den direkten GeoPackage-Endpoint für Schutzgebiete. Der Abruf lädt die Daten
+            serverseitig, speichert sie relational in Neon und stellt sie als PolygonAudit-Endpoint bereit.</p>
+          <p id="evidence-gpkg-status" class="status-line" role="status"></p>
+
+          <div class="subpanel">
+            <h3>Service & API-Einstellungen</h3>
+            <form id="evidence-gpkg-form" class="form-grid admin-only">
+              <label class="checkbox"><input name="enabled" type="checkbox" disabled> Service aktivieren</label>
+              <label>GeoPackage Endpoint (HTTPS)<input name="sourceEndpoint" type="url"
+                  placeholder="https://.../aethiopien_schutzgebiete.gpkg" disabled></label>
+              <label>API-Key (optional)<input name="sourceApiKey" type="password"
+                  autocomplete="new-password" placeholder="Nur falls Endpoint geschützt ist" disabled></label>
+              <label>API-Key Header<input name="sourceApiKeyHeader" value="Authorization" disabled></label>
+              <label>API-Key Prefix<input name="sourceApiKeyPrefix" value="Bearer " disabled></label>
+              <label>Layer (kommasepariert)<input name="layers" value="waldschutzgebiete,naturschutzgebiete"
+                  placeholder="waldschutzgebiete,naturschutzgebiete" disabled></label>
+              <div class="actions">
+                <button type="submit" disabled>Service speichern</button>
+                <button type="button" class="secondary" id="evidence-gpkg-refresh" disabled>Jetzt vom Endpoint laden</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="subpanel">
+            <h3>Upload & Import</h3>
+            <form class="form-grid admin-only">
+              <label>GeoPackage Datei (.gpkg)
+                <input id="evidence-gpkg-file" name="geopackageFile" type="file" accept=".gpkg,application/geopackage+sqlite3,application/octet-stream" disabled>
+              </label>
+              <div class="actions">
+                <button type="button" class="secondary" id="evidence-gpkg-import" disabled>GeoPackage hochladen & importieren</button>
+              </div>
+            </form>
+            <p id="evidence-gpkg-list-status" class="hint"></p>
+            <div id="evidence-gpkg-features"></div>
+          </div>
         </section>
 
         <section id="tab-copernicus" class="card tab-panel hidden">

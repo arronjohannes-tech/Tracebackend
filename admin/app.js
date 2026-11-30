@@ -529,7 +529,6 @@ async function loadConfig() {
   form.euPassword.placeholder = config.eu.hasPassword ? "Gespeichert (wird nicht angezeigt)" : "";
   form.clientId.placeholder = config.eu.hasClientId ? "Gespeichert (wird nicht angezeigt)" : "";
   await loadGoogleMaps();
-  await loadEvidenceGeoPackage();
 }
 
 function enableGoogleMapsForm(enabled) {
@@ -561,6 +560,8 @@ function resetEvidenceGeoPackageForm() {
   $("#evidence-gpkg-form").reset();
   $("#evidence-gpkg-file").value = "";
   $("#evidence-gpkg-status").textContent = "";
+  $("#evidence-gpkg-list-status").textContent = "";
+  $("#evidence-gpkg-features").innerHTML = "";
   enableEvidenceGeoPackageForm(false);
 }
 
@@ -581,13 +582,84 @@ function showEvidenceGeoPackageConfig(config) {
   enableEvidenceGeoPackageForm(true);
 }
 
+function evidencePackFeaturePath() {
+  const params = new URLSearchParams();
+  if (state.user?.role === "system_admin" && state.organizationId) {
+    params.set("organizationId", state.organizationId);
+  }
+  const suffix = params.toString();
+  return `/api/v1/plots/polygon-audit/evidence-pack${suffix ? `?${suffix}` : ""}`;
+}
+
+function evidenceFeatureName(properties, fallbackIndex) {
+  const record = properties && typeof properties === "object" ? properties : {};
+  const keys = ["name", "Name", "NAME", "site_name", "protected_area", "gebiet", "id", "ID"];
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return `Feature ${fallbackIndex}`;
+}
+
+function countFeaturePolygons(geometry) {
+  if (!geometry || typeof geometry !== "object") return 0;
+  if (geometry.type === "Polygon" && Array.isArray(geometry.coordinates)) return 1;
+  if (geometry.type === "MultiPolygon" && Array.isArray(geometry.coordinates)) return geometry.coordinates.length;
+  if (geometry.type === "GeometryCollection" && Array.isArray(geometry.geometries)) {
+    return geometry.geometries.reduce((total, item) => total + countFeaturePolygons(item), 0);
+  }
+  return 0;
+}
+
+function renderEvidenceGeoPackageFeatures(payload) {
+  const features = Array.isArray(payload?.geojson?.features) ? payload.geojson.features : [];
+  const target = $("#evidence-gpkg-features");
+  const listStatus = $("#evidence-gpkg-list-status");
+  if (!features.length) {
+    listStatus.textContent = "Noch keine importierten Features verfügbar.";
+    target.innerHTML = "";
+    return;
+  }
+  const rows = features.map((feature, index) => {
+    const properties = feature?.properties && typeof feature.properties === "object" ? feature.properties : {};
+    const layer = typeof properties.layer === "string" && properties.layer.trim() ? properties.layer.trim() : "—";
+    const geometryType = typeof feature?.geometry?.type === "string" ? feature.geometry.type : "—";
+    const polygons = countFeaturePolygons(feature?.geometry);
+    return `<tr><td>${escapeHtml(evidenceFeatureName(properties, index + 1))}</td>` +
+      `<td>${escapeHtml(layer)}</td>` +
+      `<td>${escapeHtml(geometryType)}</td>` +
+      `<td>${escapeHtml(String(polygons))}</td></tr>`;
+  });
+  target.innerHTML = table(["Name", "Layer", "Geometrie", "Polygone"], rows);
+  listStatus.textContent = `${features.length} Features geladen.`;
+}
+
+async function loadEvidenceGeoPackageFeatures() {
+  const organizationId = state.organizationId;
+  $("#evidence-gpkg-list-status").textContent = "Feature-Liste wird geladen …";
+  try {
+    const payload = await api(evidencePackFeaturePath());
+    if (state.organizationId !== organizationId) return;
+    renderEvidenceGeoPackageFeatures(payload);
+  } catch (error) {
+    if (state.organizationId === organizationId) {
+      $("#evidence-gpkg-list-status").textContent = error.message;
+      $("#evidence-gpkg-features").innerHTML = "";
+    }
+    throw error;
+  }
+}
+
 async function loadEvidenceGeoPackage() {
   const organizationId = state.organizationId;
   resetEvidenceGeoPackageForm();
   $("#evidence-gpkg-status").textContent = "GeoPackage-Service wird geladen …";
   try {
     const config = await api(`/api/v1/admin/organizations/${organizationId}/evidence-pack-geopackage`);
-    if (state.organizationId === organizationId) showEvidenceGeoPackageConfig(config);
+    if (state.organizationId === organizationId) {
+      showEvidenceGeoPackageConfig(config);
+      await loadEvidenceGeoPackageFeatures();
+    }
   } catch (error) {
     if (state.organizationId === organizationId) $("#evidence-gpkg-status").textContent = error.message;
     throw error;
@@ -699,6 +771,7 @@ async function loadReconciliation() {
 const loaders = {
   users: loadUsers,
   config: loadConfig,
+  "evidence-gpkg": loadEvidenceGeoPackage,
   copernicus: loadCopernicus,
   geofences: loadGeofences,
   reviews: loadReviews,
@@ -929,6 +1002,7 @@ $("#evidence-gpkg-refresh").addEventListener("click", async () => {
     });
     if (state.organizationId === organizationId) {
       $("#evidence-gpkg-status").textContent = `Import erfolgreich: ${result.featureCount} Features, ${result.layers.length} Layer.`;
+      await loadEvidenceGeoPackageFeatures();
       enableEvidenceGeoPackageForm(true);
     }
     message("GeoPackage erfolgreich synchronisiert.");
@@ -966,6 +1040,7 @@ $("#evidence-gpkg-import").addEventListener("click", async () => {
     if (state.organizationId === organizationId) {
       $("#evidence-gpkg-status").textContent = `Upload-Import erfolgreich: ${result.featureCount} Features, ${result.layers.length} Layer.`;
       fileInput.value = "";
+      await loadEvidenceGeoPackageFeatures();
     }
     message("GeoPackage erfolgreich importiert.");
   } catch (error) {
