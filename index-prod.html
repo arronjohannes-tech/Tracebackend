@@ -7,7 +7,7 @@
   <meta name="description" content="SCTracker - kaffeefokussierte EUDR-Traceability vom Plot bis zur DDS"
     data-i18n-content="meta.description" />
   <title>Tracehub | Produktiv</title>
-  <link rel="stylesheet" href="styles-prod.css?v=6" />
+  <link rel="stylesheet" href="styles-prod.css?v=8" />
 </head>
 
 <body data-edition="prod">
@@ -49,20 +49,23 @@
         <a class="nav-link" href="#suppliers" data-view="suppliers">
           <span>02</span><span data-i18n="nav.suppliers">Lieferanten</span>
         </a>
+        <a class="nav-link" href="#farmers" data-view="farmers">
+          <span>03</span><span data-i18n="nav.farmers">Farmer</span>
+        </a>
         <a class="nav-link" href="#plots" data-view="plots">
-          <span>03</span><span data-i18n="nav.plots">Parzellen</span>
+          <span>04</span><span data-i18n="nav.plots">Parzellen</span>
         </a>
         <a class="nav-link" href="#shipments" data-view="shipments">
-          <span>04</span><span data-i18n="nav.shipments">Sendungen</span>
+          <span>05</span><span data-i18n="nav.shipments">Sendungen</span>
         </a>
         <a class="nav-link" href="#risk" data-view="risk">
-          <span>05</span><span data-i18n="nav.risk">Risiko & Evidenz</span>
+          <span>06</span><span data-i18n="nav.risk">Risiko & Evidenz</span>
         </a>
         <a class="nav-link" href="#dds" data-view="dds">
-          <span>06</span><span data-i18n="nav.dds">DDS</span>
+          <span>07</span><span data-i18n="nav.dds">DDS</span>
         </a>
         <a class="nav-link" href="#guide" data-view="guide">
-          <span>07</span><span data-i18n="nav.guide">Anleitung</span>
+          <span>08</span><span data-i18n="nav.guide">Anleitung</span>
         </a>
       </nav>
 
@@ -210,6 +213,77 @@
         </div>
       </section>
 
+      <section class="view" id="farmers" data-title-key="title.farmers">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow" data-i18n="prod.farmer.eyebrow">ERZEUGERVERZEICHNIS</p>
+            <h2 data-i18n="prod.farmer.title">Farmer</h2>
+            <p data-i18n="prod.farmer.description">Registrierte Kaffeebauern mit Kebele, Flächengrößen und GPS-Punkt.</p>
+          </div>
+          <div class="farmer-actions">
+            <input id="farmer-import-file" type="file" accept=".csv,.json,text/csv,application/json" hidden>
+            <button class="secondary-button" type="button" id="farmer-import-button"
+              data-i18n="prod.farmer.import">CSV importieren</button>
+            <button class="secondary-button" type="button" id="farmer-export-csv"
+              data-i18n="prod.farmer.exportCsv">CSV exportieren</button>
+            <button class="secondary-button" type="button" id="farmer-export-json"
+              data-i18n="prod.farmer.exportJson">JSON exportieren</button>
+            <button class="primary-button" type="button" id="new-farmer-button"
+              data-i18n="prod.farmer.new">+ Neuer Farmer</button>
+          </div>
+        </div>
+        <div class="panel table-panel">
+          <div class="farmer-toolbar">
+            <label><span data-i18n="prod.farmer.search">Suche (Name, Code, Kebele)</span>
+              <input id="farmer-search" type="search" autocomplete="off"></label>
+            <label><span data-i18n="prod.farmer.kebeleFilter">Kebele</span>
+              <select id="farmer-kebele-filter"></select></label>
+            <label><span data-i18n="prod.farmer.pageSize">Einträge pro Seite</span>
+              <select id="farmer-page-size">
+                <option value="25">25</option>
+                <option value="50" selected>50</option>
+                <option value="100">100</option>
+                <option value="500">500</option>
+              </select></label>
+            <button class="secondary-button" type="button" id="farmer-reset"
+              data-i18n="prod.farmer.reset">Filter zurücksetzen</button>
+          </div>
+          <div class="farmer-bulk" id="farmer-bulk" hidden>
+            <span id="farmer-selected-count"></span>
+            <button class="danger-button" type="button" id="farmer-delete-selected"
+              data-i18n="prod.farmer.deleteSelected">Auswahl löschen</button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th class="farmer-check"><input type="checkbox" id="farmer-select-all"
+                    data-i18n-aria-label="prod.farmer.selectAll" aria-label="Alle auf dieser Seite auswählen"></th>
+                <th><button type="button" class="sort-button" data-farmer-sort="code" data-i18n="prod.farmer.code">Code</button></th>
+                <th><button type="button" class="sort-button" data-farmer-sort="name" data-i18n="prod.farmer.name">Name</button></th>
+                <th data-i18n="prod.farmer.sex">Geschlecht</th>
+                <th><button type="button" class="sort-button" data-farmer-sort="kebele" data-i18n="prod.farmer.kebele">Kebele</button></th>
+                <th><button type="button" class="sort-button" data-farmer-sort="totalLandHoldingSize" data-i18n="prod.farmer.totalLand">Gesamtfläche</button></th>
+                <th><button type="button" class="sort-button" data-farmer-sort="coffeeFarmUnitSize" data-i18n="prod.farmer.coffeeSize">Kaffeefläche</button></th>
+                <th data-i18n="prod.farmer.latitude">Breitengrad</th>
+                <th data-i18n="prod.farmer.longitude">Längengrad</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="farmers-body"></tbody>
+          </table>
+          <div class="farmer-pager">
+            <span id="farmer-count" role="status" aria-live="polite"></span>
+            <span class="farmer-pager-nav">
+              <button class="secondary-button" type="button" id="farmer-prev"
+                data-i18n="prod.farmer.previous">Zurück</button>
+              <span id="farmer-page-label"></span>
+              <button class="secondary-button" type="button" id="farmer-next"
+                data-i18n="prod.farmer.next">Weiter</button>
+            </span>
+          </div>
+        </div>
+      </section>
+
       <section class="view" id="plots" data-title-key="title.plots">
         <div class="section-intro">
           <div>
@@ -308,7 +382,15 @@
           <div class="polygon-audit-controls">
             <input id="polygon-audit-upload" type="file" accept=".geojson,.json,.gpkg,application/geo+json,application/json,application/geopackage+sqlite3,application/x-sqlite3" hidden>
             <button class="secondary-button" type="button" data-polygon-upload-trigger data-i18n="prod.polygonAudit.upload">GeoJSON hochladen</button>
-            <button class="secondary-button" type="button" data-polygon-evidence-load data-i18n="prod.polygonAudit.loadEvidence">Aus Evidence Pack laden</button>
+            <div class="polygon-audit-evidence-row">
+              <label>
+                <span data-i18n="prod.polygonAudit.layerFilter">GeoPackage Layer</span>
+                <select id="polygon-audit-layer-select">
+                  <option value="all" data-i18n="prod.polygonAudit.allLayers">Alle Layer</option>
+                </select>
+              </label>
+              <button class="secondary-button" type="button" data-polygon-evidence-load data-i18n="prod.polygonAudit.loadEvidence">Aus Evidence Pack laden</button>
+            </div>
             <textarea id="polygon-audit-manual" rows="4" data-i18n-placeholder="prod.polygonAudit.placeholder"
               placeholder='[[8.1,49.1],[8.2,49.1],[8.2,49.2],[8.1,49.1]]'></textarea>
             <button class="secondary-button" type="button" data-polygon-manual-add data-i18n="prod.polygonAudit.addManual">Koordinaten hinzufügen</button>
@@ -318,6 +400,7 @@
             <thead>
               <tr>
                 <th data-i18n="prod.polygonAudit.name">Polygon</th>
+                <th data-i18n="prod.polygonAudit.layer">Layer</th>
                 <th data-i18n="prod.audit.gps">GPS</th>
                 <th data-i18n="prod.audit.change">Vegetationsänderung</th>
                 <th data-i18n="prod.audit.confidence">Konfidenz</th>
@@ -332,6 +415,8 @@
               data-i18n-aria-label="prod.polygonAudit.mapLabel" aria-label="Polygon Vorschau"></div>
             <div class="editor-panel">
               <h4 id="polygon-audit-selected-name">—</h4>
+              <p class="muted" id="polygon-audit-layer-note"></p>
+              <ul class="plain-list" id="polygon-audit-layer-list"></ul>
               <div class="editor-actions">
                 <button type="button" class="secondary-button" data-polygon-audit-edit data-i18n="prod.polygonAudit.edit">Polygon bearbeiten</button>
               </div>
@@ -650,6 +735,68 @@
     </form>
   </dialog>
 
+  <dialog class="profile-dialog wide" id="farmer-dialog" aria-labelledby="farmer-dialog-title">
+    <div class="profile-dialog-header">
+      <div>
+        <p class="eyebrow" data-i18n="prod.farmer.detail">FARMER</p>
+        <h2 id="farmer-dialog-title" data-i18n="prod.farmer.createTitle">Farmer anlegen</h2>
+      </div>
+      <button class="dialog-close" type="button" data-dialog-close data-i18n-aria-label="prod.common.dialogClose"
+        aria-label="Dialog schließen">×</button>
+    </div>
+    <form id="farmer-form" class="dialog-form">
+      <div class="form-grid">
+        <label><span data-i18n="prod.farmer.code">Code</span>
+          <input name="code" type="number" min="1" step="1" inputmode="numeric"></label>
+        <label><span data-i18n="prod.farmer.name">Name</span>
+          <input name="name" required maxlength="200"></label>
+        <label><span data-i18n="prod.farmer.sex">Geschlecht</span>
+          <input name="sex" maxlength="20"></label>
+        <label><span data-i18n="prod.farmer.kebele">Kebele</span>
+          <input name="kebele" maxlength="100" list="farmer-kebele-options"></label>
+        <label><span data-i18n="prod.farmer.totalLand">Gesamtfläche</span>
+          <input name="totalLandHoldingSize" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label><span data-i18n="prod.farmer.coffeeSize">Kaffeefläche</span>
+          <input name="coffeeFarmUnitSize" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label><span data-i18n="prod.farmer.geometryType">Geometrietyp</span>
+          <input name="geometryType" maxlength="40" value="point"></label>
+        <label><span data-i18n="prod.farmer.altitude">Höhe (m)</span>
+          <input name="altitude" type="number" min="-1000" max="9000" step="any" inputmode="decimal"></label>
+        <label><span data-i18n="prod.farmer.latitude">Breitengrad</span>
+          <input name="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal"></label>
+        <label><span data-i18n="prod.farmer.longitude">Längengrad</span>
+          <input name="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal"></label>
+      </div>
+      <datalist id="farmer-kebele-options"></datalist>
+      <p class="muted" data-i18n="prod.farmer.codeHint">Leer lassen für die nächste freie Nummer.</p>
+      <p class="form-status" id="farmer-form-status" role="status" aria-live="polite"></p>
+      <div class="invite-actions">
+        <button type="button" class="secondary-button" data-dialog-close
+          data-i18n="prod.common.cancel">Abbrechen</button>
+        <button type="submit" class="primary-button" data-i18n="prod.common.save">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="profile-dialog" id="farmer-confirm-dialog" aria-labelledby="farmer-confirm-title">
+    <div class="profile-dialog-header">
+      <div>
+        <p class="eyebrow" data-i18n="prod.farmer.detail">FARMER</p>
+        <h2 id="farmer-confirm-title" data-i18n="prod.farmer.deleteTitle">Farmer löschen?</h2>
+      </div>
+      <button class="dialog-close" type="button" data-dialog-close data-i18n-aria-label="prod.common.dialogClose"
+        aria-label="Dialog schließen">×</button>
+    </div>
+    <p id="farmer-confirm-text" class="dialog-text"></p>
+    <p class="form-status" id="farmer-confirm-status" role="status" aria-live="polite"></p>
+    <div class="invite-actions">
+      <button type="button" class="secondary-button" data-dialog-close
+        data-i18n="prod.common.cancel">Abbrechen</button>
+      <button type="button" class="danger-button" id="farmer-confirm-delete"
+        data-i18n="prod.shipment.deleteConfirm">Endgültig löschen</button>
+    </div>
+  </dialog>
+
   <dialog class="profile-dialog wide" id="correction-dialog" aria-labelledby="correction-dialog-title">
     <div class="profile-dialog-header">
       <div>
@@ -729,7 +876,7 @@
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app-prod.js?v=8"></script>
+  <script type="module" src="app-prod.js?v=10"></script>
 </body>
 
 </html>

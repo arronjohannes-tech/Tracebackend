@@ -2932,6 +2932,19 @@ html[data-layout="classic"] .live-empty {
   margin-bottom: 12px;
 }
 
+.polygon-audit-evidence-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+}
+
+.polygon-audit-evidence-row > label {
+  display: grid;
+  gap: 6px;
+  min-width: min(320px, 100%);
+}
+
 #polygon-audit-manual {
   min-height: 100px;
   resize: vertical;
@@ -3150,6 +3163,14 @@ html[data-layout="classic"] .live-empty {
   stroke: rgba(255, 255, 255, 0.9);
   stroke-width: 3;
   stroke-linejoin: round;
+}
+
+.geo-context path {
+  fill: rgba(255, 255, 255, 0.08);
+  stroke: rgba(255, 255, 255, 0.65);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
 }
 
 .geo-plot.fail path {
@@ -3953,4 +3974,107 @@ html[data-layout="classic"] .auth-status {
   margin: 0;
   padding: 0 26px 6px;
   font-size: 0.78rem;
+}
+.farmer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.farmer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 18px 26px 6px;
+}
+
+.farmer-toolbar label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.farmer-toolbar input,
+.farmer-toolbar select {
+  min-height: 38px;
+  min-width: 160px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+}
+
+.farmer-bulk {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 26px;
+  font-size: 0.85rem;
+}
+
+.farmer-check {
+  width: 36px;
+}
+
+.sort-button {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.sort-button.active::after {
+  content: " ↕";
+  color: var(--forest);
+}
+
+th[aria-sort="ascending"] .sort-button.active::after {
+  content: " ↑";
+}
+
+th[aria-sort="descending"] .sort-button.active::after {
+  content: " ↓";
+}
+
+.farmer-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 26px 18px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.farmer-pager-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .farmer-actions {
+    justify-content: flex-start;
+  }
+
+  .farmer-toolbar,
+  .farmer-bulk,
+  .farmer-pager {
+    padding-inline: 14px;
+  }
+
+  .farmer-check {
+    width: auto;
+  }
 }

@@ -201,7 +201,7 @@ function centroidOf(plot, ring, project) {
  * Builds the SVG of the map. Options: `interactive` makes polygons selectable (data-plot-tab), `vertices` draws
  * the captured GPS points, `numbers` labels polygons by list position, `bbox` fixes the visible area,
  * `background` ({ href }) fills the bbox; `backgrounds` ({ href, bbox }[]) positions multiple images.
- * `editing` turns the vertices into
+ * `contextPolygons` draws additional context geometries and `editing` turns the vertices into
  * draggable handles and `ghost` outlines the position the editing started from.
  */
 export function buildMapSvg(plots, options, escape) {
@@ -236,6 +236,11 @@ export function buildMapSvg(plots, options, escape) {
     return `<g class="geo-plot ${tone}${corrected}${options.editing ? " editing" : ""}"${attributes}><title>${label}</title>`
       + `<path d="${ringPath(ring, project)}"${body}/>${vertices}${badge}</g>`;
   }).join("");
+  const contextPolygons = (options.contextPolygons ?? []).map((entry) => {
+    if (!Array.isArray(entry?.ring) || entry.ring.length < 4) return "";
+    const label = entry.label ? `<title>${escape(entry.label)}</title>` : "";
+    return `<g class="geo-context">${label}<path d="${ringPath(entry.ring, project)}"/></g>`;
+  }).join("");
   const ghostRing = options.ghost;
   const ghost = ghostRing ? `<path class="geo-ghost" d="${ringPath(ghostRing, project)}"/>` : "";
   const image = (options.background?.href
@@ -255,7 +260,7 @@ export function buildMapSvg(plots, options, escape) {
   const north = `<g class="geo-north"><path d="M${(width - 56).toFixed(1)} 96 l12 -40 l12 40 l-12 -9 z"/>`
     + `<text x="${(width - 44).toFixed(1)}" y="122">N</text></g>`;
   return `<svg class="geo-map${image ? " has-image" : ""}" viewBox="0 0 ${width.toFixed(1)} ${height.toFixed(1)}"`
-    + ` preserveAspectRatio="xMidYMid meet" focusable="false">${image}${ghost}${shapes}${scaleBar}${north}</svg>`;
+    + ` preserveAspectRatio="xMidYMid meet" focusable="false">${image}${contextPolygons}${ghost}${shapes}${scaleBar}${north}</svg>`;
 }
 
 /** Groups offered for a correction request: suppliers (by id) or producers (by name), with plot counts. */

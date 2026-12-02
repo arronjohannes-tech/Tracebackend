@@ -3,14 +3,14 @@ import {
   SUPPORTED_LANGUAGES,
   applyTranslations,
   translate,
-} from "./src/i18n.mjs?v=4";
-import { format } from "./src/i18n-prod.mjs?v=5";
+} from "./src/i18n.mjs?v=5";
+import { format } from "./src/i18n-prod.mjs?v=7";
 import { initEditionSwitch } from "./src/edition.mjs?v=1";
 import {
   backgroundAreas, backgroundResolution, backgroundBbox, bboxContains, bboxKey, bboxTooLarge, buildMapSvg, clampToBbox, createProjection,
   geoJsonFeature, groupOptions, maxDisplacementMetres, metresToDegrees, moveVertex, outerRing, plotTone,
   plotsInGroup, plotsForPolygonView, ringIsSimple, ringPath, sameRing, translateRing,
-} from "./src/plot-map.mjs?v=4";
+} from "./src/plot-map.mjs?v=5";
 import { canRequestSatellite, satelliteOutcome } from "./src/satellite.mjs?v=1";
 import { initAccessManagement } from "./src/access-management.mjs?v=1";
 import { initRegistrationManagement } from "./src/registration-management.mjs?v=1";
@@ -96,6 +96,7 @@ const state = {
     items: new Map(),
     selectedId: null,
     editing: null,
+    evidenceLayer: "all",
   },
   editingShipmentId: null,
   deletingShipmentId: null,
@@ -1011,6 +1012,51 @@ function polygonAuditItems() {
   return [...state.polygonAudit.items.values()];
 }
 
+function layerName(value) {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text || "default";
+}
+
+function polygonAuditLayers(items = polygonAuditItems()) {
+  return [...new Set(items
+    .map((item) => item.layer)
+    .filter((layer) => typeof layer === "string" && layer.trim())
+    .map((layer) => layerName(layer)))]
+    .sort((left, right) => left.localeCompare(right));
+}
+
+function pointInRing(point, ring) {
+  const [px, py] = point;
+  let inside = false;
+  for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index, index += 1) {
+    const [x1, y1] = ring[index];
+    const [x2, y2] = ring[previous];
+    const intersects = ((y1 > py) !== (y2 > py))
+      && (px < ((x2 - x1) * (py - y1)) / ((y2 - y1) || Number.EPSILON) + x1);
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+function ringCentroid(ring) {
+  const open = ring.slice(0, -1);
+  if (!open.length) return null;
+  const lng = open.reduce((sum, point) => sum + point[0], 0) / open.length;
+  const lat = open.reduce((sum, point) => sum + point[1], 0) / open.length;
+  return [lng, lat];
+}
+
+function contextLayersForItem(item) {
+  const center = ringCentroid(item.ring);
+  if (!center) return item.source === "evidence_pack" ? [layerName(item.layer)] : [];
+  const layers = polygonAuditItems()
+    .filter((entry) => entry.id !== item.id && entry.source === "evidence_pack")
+    .filter((entry) => pointInRing(center, entry.ring))
+    .map((entry) => layerName(entry.layer));
+  if (item.source === "evidence_pack") layers.push(layerName(item.layer));
+  return [...new Set(layers)].sort((left, right) => left.localeCompare(right));
+}
+
 function closeRing(ring) {
   if (!ring.length) return ring;
   const [firstLng, firstLat] = ring[0];
@@ -1070,12 +1116,13 @@ function polygonAuditPlot(item) {
   };
 }
 
-function createPolygonAuditItem(ring, source = "manual", name = null) {
+function createPolygonAuditItem(ring, source = "manual", name = null, layer = null) {
   const id = `poly-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const item = {
     id,
     name: name || `Polygon ${polygonAuditItems().length + 1}`,
     source,
+    layer: layerName(layer),
     ring,
     result: null,
   };
@@ -1153,12 +1200,23 @@ function renderPolygonAuditPanel() {
 
   const runAllButton = $("[data-polygon-audit-run-all]", panel);
   runAllButton.disabled = state.polygonAudit.running || !items.length;
+  const layerSelect = $("#polygon-audit-layer-select");
+  if (layerSelect) {
+    const layers = polygonAuditLayers();
+    const options = [`<option value="all">${escapeHtml(t("prod.polygonAudit.allLayers"))}</option>`]
+      .concat(layers.map((layer) => `<option value="${escapeHtml(layer)}">${escapeHtml(layer)}</option>`));
+    const preferred = state.polygonAudit.evidenceLayer;
+    layerSelect.innerHTML = options.join("");
+    layerSelect.value = layers.includes(preferred) || preferred === "all" ? preferred : "all";
+    state.polygonAudit.evidenceLayer = layerSelect.value;
+  }
 
   $("#polygon-audit-body").innerHTML = items.length
     ? items.map((item) => {
       const selected = item.id === state.polygonAudit.selectedId;
       return `<tr>
           <td><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(labelFor("prod.polygonAudit.source", item.source))}</small></td>
+          <td>${escapeHtml(layerName(item.layer))}</td>
           <td>${escapeHtml(t("prod.audit.points", { n: formatNumber(Math.max(0, item.ring.length - 1), 0) }))}</td>
           <td>${item.result?.change === undefined ? "—" : `${formatNumber(item.result.change, 1)}%`}</td>
           <td>${item.result?.confidence === undefined ? "—" : `${formatNumber(item.result.confidence, 0)}%`}</td>
@@ -1172,7 +1230,7 @@ function renderPolygonAuditPanel() {
           </td>
         </tr>`;
     }).join("")
-    : emptyRow(6, "prod.polygonAudit.empty");
+    : emptyRow(7, "prod.polygonAudit.empty");
 
   const selected = state.polygonAudit.items.get(state.polygonAudit.selectedId);
   const mapCard = $("#polygon-audit-map-card");
@@ -1199,10 +1257,13 @@ function renderPolygonAuditPanel() {
     interactive: editing,
     showVertices: editing,
     vertexDataAttribute: "data-polygon-vertex",
-    ghostPolygons: originalGeometry ? [{
-      ...plot,
-      polygon: originalGeometry,
-    }] : [],
+    ghost: originalGeometry?.coordinates?.[0] ?? null,
+    contextPolygons: items
+      .filter((entry) => entry.id !== selected.id && entry.source === "evidence_pack")
+      .map((entry) => ({
+        ring: entry.ring,
+        label: `${entry.name} · ${layerName(entry.layer)}`,
+      })),
   }, escapeHtml);
   mapHost.classList.toggle("editing", editing);
 
@@ -1211,6 +1272,17 @@ function renderPolygonAuditPanel() {
   const editButton = $("[data-polygon-audit-edit]", panel);
   if (editButton) editButton.textContent = editing ? t("prod.polygonAudit.stopEditing") : t("prod.polygonAudit.edit");
   $("#polygon-audit-selected-name").textContent = selected.name;
+  const contextList = $("#polygon-audit-layer-list");
+  const contextNote = $("#polygon-audit-layer-note");
+  if (contextList && contextNote) {
+    const layers = contextLayersForItem(selected);
+    contextNote.textContent = t("prod.polygonAudit.layerContext");
+    if (layers.length) {
+      contextList.innerHTML = layers.map((layer) => `<li>${escapeHtml(layer)}</li>`).join("");
+    } else {
+      contextList.innerHTML = `<li>${escapeHtml(t("prod.polygonAudit.layerContextEmpty"))}</li>`;
+    }
+  }
 }
 
 function startPolygonEdit(id) {
@@ -1374,16 +1446,21 @@ function polygonNameFromProperties(properties, fallbackIndex) {
 }
 
 async function addPolygonFromEvidencePack() {
-  const payload = await api("/api/v1/plots/polygon-audit/evidence-pack");
+  const selectedLayer = state.polygonAudit.evidenceLayer;
+  const query = selectedLayer && selectedLayer !== "all"
+    ? `?layers=${encodeURIComponent(selectedLayer)}`
+    : "";
+  const payload = await api(`/api/v1/plots/polygon-audit/evidence-pack${query}`);
   const features = Array.isArray(payload?.geojson?.features) ? payload.geojson.features : [];
   let added = 0;
   for (const feature of features) {
     const rings = ringsFromGeoJson(feature).map((ring) => normalizePolygonRing(ring));
     if (!rings.length) continue;
     const baseName = polygonNameFromProperties(feature?.properties, polygonAuditItems().length + 1);
+    const layer = layerName(feature?.properties?.layer);
     for (let index = 0; index < rings.length; index += 1) {
       const suffix = rings.length > 1 ? ` #${index + 1}` : "";
-      createPolygonAuditItem(rings[index], "evidence_pack", `${baseName}${suffix}`);
+      createPolygonAuditItem(rings[index], "evidence_pack", `${baseName}${suffix}`, layer);
       added += 1;
     }
   }
@@ -2624,6 +2701,10 @@ $("#polygon-audit-upload")?.addEventListener("change", (event) => {
     }
     renderPolygonAuditPanel();
   })();
+});
+
+$("#polygon-audit-layer-select")?.addEventListener("change", (event) => {
+  state.polygonAudit.evidenceLayer = event.target.value || "all";
 });
 
 correctionForm.addEventListener("submit", async (event) => {
