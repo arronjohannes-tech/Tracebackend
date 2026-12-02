@@ -12,6 +12,7 @@ const COLUMNS = [
 ];
 const TEXT_KEYS = new Set(["name", "sex", "kebele", "geometryType"]);
 const NUMBER_KEYS = ["totalLandHoldingSize", "coffeeFarmUnitSize", "latitude", "longitude", "altitude"];
+const IMPORT_EDITABLE_KEYS = ["code", "name", "sex", "kebele", ...NUMBER_KEYS];
 const NO_KEBELE = "__none__";
 const MAX_IMPORT_ROWS = 2000;
 const HEADER_ALIASES = {
@@ -165,6 +166,7 @@ export function initFarmerManagement({
   let selected = new Set();
   let editingId = null;
   let pendingDelete = [];
+  let importDraft = [];
 
   const formatSize = (value) => (value === null ? "—" : Number(value).toLocaleString(document.documentElement.lang || "de", { maximumFractionDigits: 4 }));
   const formatCoordinate = (value) => (value === null ? "—" : value.toFixed(6));
@@ -247,6 +249,7 @@ export function initFarmerManagement({
     selected = new Set();
     editingId = null;
     pendingDelete = [];
+    importDraft = [];
     Object.assign(view, { search: "", kebele: "", sortKey: "code", sortDirection: "asc", page: 1 });
   }
 
@@ -318,6 +321,113 @@ export function initFarmerManagement({
     $("#farmer-confirm-dialog").showModal();
   }
 
+  function parseDraftRow(row, rowNumber) {
+    const rawCode = String(row.code ?? "").trim();
+    const code = rawCode === "" ? Number.NaN : Number(rawCode);
+    if (!Number.isInteger(code) || code < 1) return { error: t("prod.farmer.importInvalid", { n: rowNumber }) };
+    const draft = {
+      code,
+      name: String(row.name ?? "").trim(),
+      sex: String(row.sex ?? "").trim(),
+      kebele: String(row.kebele ?? "").trim(),
+      geometryType: String(row.geometryType ?? "point").trim() || "point",
+    };
+    if (!draft.name) return { error: t("prod.farmer.importInvalid", { n: rowNumber }) };
+    for (const key of NUMBER_KEYS) {
+      const value = String(row[key] ?? "").trim();
+      if (!value) draft[key] = null;
+      else {
+        const numeric = Number(value.replace(",", "."));
+        if (!Number.isFinite(numeric)) return { error: t("prod.farmer.importInvalid", { n: rowNumber }) };
+        draft[key] = numeric;
+      }
+    }
+    if (draft.latitude !== null && Math.abs(draft.latitude) > 90) return { error: t("prod.farmer.invalidCoordinates") };
+    if (draft.longitude !== null && Math.abs(draft.longitude) > 180) return { error: t("prod.farmer.invalidCoordinates") };
+    return { farmer: draft };
+  }
+
+  function updateImportStatus(message = "", tone = "muted") {
+    const status = $("#farmer-import-status");
+    status.dataset.tone = tone;
+    status.textContent = message;
+  }
+
+  function closeImportDialog() {
+    importDraft = [];
+    $("#farmer-import-dialog").close();
+    $("#farmer-import-body").replaceChildren();
+    updateImportStatus("");
+  }
+
+  function renderImportDraft() {
+    const tbody = $("#farmer-import-body");
+    tbody.innerHTML = importDraft.length
+      ? importDraft.map((row, index) => `
+        <tr data-import-index="${index}">
+          <td>${index + 1}</td>
+          <td><input data-import-field="code" inputmode="numeric" value="${esc(row.code)}"></td>
+          <td><input data-import-field="name" value="${esc(row.name)}"></td>
+          <td><input data-import-field="sex" value="${esc(row.sex)}"></td>
+          <td><input data-import-field="kebele" value="${esc(row.kebele)}"></td>
+          <td><input data-import-field="totalLandHoldingSize" inputmode="decimal" value="${esc(row.totalLandHoldingSize ?? "")}"></td>
+          <td><input data-import-field="coffeeFarmUnitSize" inputmode="decimal" value="${esc(row.coffeeFarmUnitSize ?? "")}"></td>
+          <td><input data-import-field="latitude" inputmode="decimal" value="${esc(row.latitude ?? "")}"></td>
+          <td><input data-import-field="longitude" inputmode="decimal" value="${esc(row.longitude ?? "")}"></td>
+          <td><input data-import-field="altitude" inputmode="decimal" value="${esc(row.altitude ?? "")}"></td>
+        </tr>`).join("")
+      : `<tr><td colspan="10"><div class="live-empty">${esc(t("prod.farmer.importEmpty"))}</div></td></tr>`;
+  }
+
+  function openImportDialog(parsed) {
+    importDraft = parsed.farmers.map((farmer) => ({
+      ...farmer,
+      geometryType: farmer.geometryType || "point",
+    }));
+    renderImportDraft();
+    if (parsed.invalidRows.length) {
+      updateImportStatus(t("prod.farmer.importReviewInvalidRows", { n: parsed.invalidRows[0] }), "warning");
+    } else updateImportStatus(t("prod.farmer.importReviewReady", { n: importDraft.length }));
+    document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+    $("#farmer-import-dialog").showModal();
+  }
+
+  async function saveImportDraft(event) {
+    const button = event.currentTarget;
+    const farmersToImport = [];
+    const seenCodes = new Set();
+    for (let index = 0; index < importDraft.length; index += 1) {
+      const parsed = parseDraftRow(importDraft[index], index + 1);
+      if (!parsed.farmer) {
+        updateImportStatus(parsed.error, "danger");
+        return;
+      }
+      if (seenCodes.has(parsed.farmer.code)) {
+        updateImportStatus(t("prod.farmer.importInvalid", { n: index + 1 }), "danger");
+        return;
+      }
+      seenCodes.add(parsed.farmer.code);
+      farmersToImport.push(parsed.farmer);
+    }
+    if (!farmersToImport.length) {
+      updateImportStatus(t("prod.farmer.importEmpty"), "danger");
+      return;
+    }
+    button.disabled = true;
+    updateImportStatus(t("prod.farmer.saving"));
+    try {
+      const result = await api("/api/v1/farmers/import", { method: "POST", body: { farmers: farmersToImport } });
+      closeImportDialog();
+      await load();
+      showToast(t("prod.farmer.importDone", result), 6000);
+    } catch (error) {
+      if (error.status === 401) return onUnauthorized();
+      updateImportStatus(describeError(error, "prod.farmer.importFailed"), "danger");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function runDelete(event) {
     const button = event.currentTarget;
     const status = $("#farmer-confirm-status");
@@ -344,17 +454,15 @@ export function initFarmerManagement({
         showToast(t("prod.farmer.importEmpty"));
         return;
       }
-      if (parsed.invalidRows.length) {
-        showToast(t("prod.farmer.importInvalid", { n: parsed.invalidRows[0] }), 6000);
-        return;
-      }
       if (parsed.tooMany) {
         showToast(t("prod.farmer.importTooMany"), 6000);
         return;
       }
-      const result = await api("/api/v1/farmers/import", { method: "POST", body: { farmers: parsed.farmers } });
-      await load();
-      showToast(t("prod.farmer.importDone", result), 6000);
+      if (!parsed.farmers.length) {
+        showToast(t("prod.farmer.importInvalid", { n: parsed.invalidRows[0] }), 6000);
+        return;
+      }
+      openImportDialog(parsed);
     } catch (error) {
       if (error.status === 401) return onUnauthorized();
       showToast(error instanceof SyntaxError ? t("prod.farmer.importFailed") : describeError(error, "prod.farmer.importFailed"), 6000);
@@ -382,6 +490,21 @@ export function initFarmerManagement({
     const [file] = event.target.files;
     event.target.value = "";
     if (file) void importFile(file);
+  });
+  $("#farmer-import-body").addEventListener("input", (event) => {
+    const input = event.target.closest("[data-import-field]");
+    if (!input) return;
+    const rowIndex = Number(input.closest("tr")?.dataset.importIndex);
+    const key = input.dataset.importField;
+    if (!Number.isInteger(rowIndex) || !IMPORT_EDITABLE_KEYS.includes(key)) return;
+    importDraft[rowIndex][key] = input.value;
+  });
+  $("#farmer-import-save").addEventListener("click", (event) => void saveImportDraft(event));
+  $("#farmer-import-cancel").addEventListener("click", closeImportDialog);
+  $("#farmer-import-dialog").addEventListener("close", () => {
+    $("#farmer-import-body").replaceChildren();
+    importDraft = [];
+    updateImportStatus("");
   });
   $("#farmer-export-csv").addEventListener("click", () =>
     download(farmersToCsv(filtered()), "text/csv;charset=utf-8", "csv"));

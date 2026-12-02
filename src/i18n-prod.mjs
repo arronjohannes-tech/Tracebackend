@@ -452,6 +452,7 @@ const rows = [
   ["prod.geo.saving", "Wird gespeichert…", "Saving…", "በማስቀመጥ ላይ…"],
   ["prod.geo.saved", "Neue Version {n} gespeichert.", "New version {n} saved.", "አዲስ ስሪት {n} ተቀምጧል።"],
   ["prod.geo.saveFailed", "Die neue Position konnte nicht gespeichert werden.", "The new position could not be saved.", "አዲሱን ቦታ ማስቀመጥ አልተቻለም።"],
+  ["prod.geo.cancel", "Abbrechen", "Cancel", "ሰርዝ"],
   ["prod.geo.selfIntersect", "Die Kanten des Polygons überschneiden sich. Bitte die Punkte anders setzen.", "The polygon edges cross each other. Please place the points differently.", "የፖሊጎኑ ጠርዞች እርስ በርስ ይቋረጣሉ። እባክዎ ነጥቦቹን በሌላ መንገድ ያስቀምጡ።"],
   ["prod.geo.conflict", "Die Parzelle wurde inzwischen geändert (zum Beispiel von der mobilen App). Bitte abbrechen und neu laden.", "The plot has been changed in the meantime (for example by the mobile app). Please cancel and reload.", "የመሬት ክፍሉ በመካከል ተለውጧል (ለምሳሌ በሞባይል መተግበሪያ)። እባክዎ ይሰርዙና እንደገና ይጫኑ።"],
   ["prod.geo.discard", "Nicht gespeicherte Positionsänderungen verwerfen?", "Discard the unsaved position changes?", "ያልተቀመጡ የቦታ ለውጦች ይጥፉ?"],
@@ -550,6 +551,11 @@ const rows = [
   ["prod.farmer.importInvalid", "Zeile {n} ist ungültig.", "Row {n} is invalid.", "ረድፍ {n} ልክ አይደለም።"],
   ["prod.farmer.importEmpty", "Die Datei enthält keine Farmer.", "The file contains no farmers.", "ፋይሉ ምንም ገበሬ አልያዘም።"],
   ["prod.farmer.importTooMany", "Maximal 2000 Zeilen pro Import.", "At most 2000 rows per import.", "በአንድ ማስመጣት ቢበዛ 2000 ረድፎች።"],
+  ["prod.farmer.importReviewTitle", "Import prüfen", "Review import", "ማስመጣቱን ያረጋግጡ"],
+  ["prod.farmer.importReviewDescription", "Prüfe und bearbeite die importierten Farmer vor dem Speichern.", "Review and edit imported farmers before saving.", "ከማስቀመጥ በፊት የተመጡ ገበሬዎችን ይመልከቱ እና ያርትዑ።"],
+  ["prod.farmer.importReviewReady", "{n} Farmer bereit zum Speichern.", "{n} farmers ready to save.", "{n} ገበሬዎች ለማስቀመጥ ዝግጁ ናቸው።"],
+  ["prod.farmer.importReviewInvalidRows", "Mindestens eine Zeile war ungültig (z. B. Zeile {n}). Nur gültige Zeilen werden angezeigt.", "At least one row was invalid (e.g. row {n}). Only valid rows are shown.", "ቢያንስ አንድ ረድፍ ልክ አልነበረም (ለምሳሌ ረድፍ {n})። ልክ ያሉ ረድፎች ብቻ ተቀርበዋል።"],
+  ["prod.farmer.importSave", "Import speichern", "Save import", "ማስመጣትን አስቀምጥ"],
   ["prod.farmer.invalidCoordinates", "Koordinaten außerhalb des gültigen Bereichs.", "Coordinates are outside the valid range.", "መጋጠሚያዎች ከተፈቀደው ክልል ውጭ ናቸው።"],
 ];
 

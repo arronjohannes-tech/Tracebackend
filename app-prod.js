@@ -14,6 +14,7 @@ import {
 import { canRequestSatellite, satelliteOutcome } from "./src/satellite.mjs?v=1";
 import { initAccessManagement } from "./src/access-management.mjs?v=1";
 import { initRegistrationManagement } from "./src/registration-management.mjs?v=1";
+import { initFarmerManagement } from "./src/farmer-management.mjs?v=2";
 import { initPasswordRecovery } from "./src/password-recovery.mjs?v=2";
 import { initGooglePlotMap } from "./src/google-plot-map.mjs?v=2";
 import { enhanceFrontpage } from "./src/frontpage-ui.mjs?v=1";
@@ -412,6 +413,21 @@ const registrationManagement = initRegistrationManagement({
   api, t, labelFor, escapeHtml, formatDateTime, currentUser: () => state.user,
   refresh: refreshWorkspace,
 });
+const farmerManagement = initFarmerManagement({
+  api,
+  t,
+  escapeHtml,
+  canRead,
+  canWrite: () => canWrite("farmers"),
+  canDelete: () => canEdit("farmers") && userRoles().some((role) => ADMIN_ROLES.includes(role)),
+  showToast,
+  describeError,
+  onUnauthorized: () => {
+    clearDeviceAuth(sessionStorage);
+    showLogin();
+    setAuthMessage(t("prod.access.signInAgain"));
+  },
+});
 const passwordRecovery = initPasswordRecovery({ t, onReset: showLogin });
 const googlePlotMap = initGooglePlotMap({ api, t, onSelect: selectPlotTab });
 
@@ -433,6 +449,7 @@ function showLogin() {
   googlePlotMap.clear();
   registrationManagement.invalidate();
   accessManagement.clear();
+  farmerManagement.clear();
   state.dashboard = null;
   state.organization = null;
   state.shipments = [];
@@ -514,7 +531,10 @@ async function reloadData() {
   state.plotAudit.statusMessage = "";
   state.plotAudit.statusKey = state.plots.length ? "prod.audit.idle" : "prod.audit.noPlots";
   state.plotAudit.results.clear();
-  await accessManagement.load();
+  await Promise.all([
+    accessManagement.load(),
+    canRead("farmers") ? farmerManagement.load() : Promise.resolve(farmerManagement.clear()),
+  ]);
 }
 
 async function loadWorkspace() {
@@ -550,7 +570,10 @@ async function refreshWorkspace() {
     state.user = await api("/api/v1/auth/me");
     sessionStorage.setItem("user", JSON.stringify(state.user));
     await reloadData();
-    const registrationsRefreshed = await registrationManagement.load();
+    const [registrationsRefreshed] = await Promise.all([
+      registrationManagement.load(),
+      canRead("farmers") ? farmerManagement.load() : Promise.resolve(farmerManagement.clear()),
+    ]);
     if (!canRead("plots")) {
       state.selectedPlotIds.clear();
       state.satelliteOperations.clear();
@@ -2243,6 +2266,7 @@ function renderAll() {
   renderDds();
   accessManagement.render();
   registrationManagement.render();
+  farmerManagement.render();
   applyTranslations(document, state.language);
   applyAccessVisibility();
 }

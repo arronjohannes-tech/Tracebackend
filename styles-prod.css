@@ -4063,6 +4063,44 @@ th[aria-sort="descending"] .sort-button.active::after {
   gap: 12px;
 }
 
+.farmer-import-dialog {
+  max-width: min(1120px, 96vw);
+}
+
+.farmer-import-table-wrap {
+  max-height: min(62vh, 560px);
+  overflow: auto;
+  margin: 0 -4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.farmer-import-table {
+  width: 100%;
+  min-width: 980px;
+  border-collapse: collapse;
+}
+
+.farmer-import-table th,
+.farmer-import-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.8rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.farmer-import-table input {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+}
+
 @media (max-width: 720px) {
   .farmer-actions {
     justify-content: flex-start;

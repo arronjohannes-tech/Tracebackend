@@ -778,6 +778,44 @@
     </form>
   </dialog>
 
+  <dialog class="profile-dialog wide farmer-import-dialog" id="farmer-import-dialog" aria-labelledby="farmer-import-title">
+    <div class="profile-dialog-header">
+      <div>
+        <p class="eyebrow" data-i18n="prod.farmer.detail">FARMER</p>
+        <h2 id="farmer-import-title" data-i18n="prod.farmer.importReviewTitle">Import prüfen</h2>
+      </div>
+      <button class="dialog-close" type="button" data-dialog-close data-i18n-aria-label="prod.common.dialogClose"
+        aria-label="Dialog schließen">×</button>
+    </div>
+    <p class="muted" data-i18n="prod.farmer.importReviewDescription">Prüfe und bearbeite die importierten Farmer vor dem Speichern.</p>
+    <div class="farmer-import-table-wrap">
+      <table class="farmer-import-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th data-i18n="prod.farmer.code">Code</th>
+            <th data-i18n="prod.farmer.name">Name</th>
+            <th data-i18n="prod.farmer.sex">Geschlecht</th>
+            <th data-i18n="prod.farmer.kebele">Kebele</th>
+            <th data-i18n="prod.farmer.totalLand">Gesamtfläche</th>
+            <th data-i18n="prod.farmer.coffeeSize">Kaffeefläche</th>
+            <th data-i18n="prod.farmer.latitude">Breitengrad</th>
+            <th data-i18n="prod.farmer.longitude">Längengrad</th>
+            <th data-i18n="prod.farmer.altitude">Höhe (m)</th>
+          </tr>
+        </thead>
+        <tbody id="farmer-import-body"></tbody>
+      </table>
+    </div>
+    <p class="form-status" id="farmer-import-status" role="status" aria-live="polite"></p>
+    <div class="invite-actions">
+      <button type="button" class="secondary-button" id="farmer-import-cancel"
+        data-i18n="prod.common.cancel">Abbrechen</button>
+      <button type="button" class="primary-button" id="farmer-import-save"
+        data-i18n="prod.farmer.importSave">Import speichern</button>
+    </div>
+  </dialog>
+
   <dialog class="profile-dialog" id="farmer-confirm-dialog" aria-labelledby="farmer-confirm-title">
     <div class="profile-dialog-header">
       <div>
