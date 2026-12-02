@@ -85,6 +85,9 @@ test("user lifecycle, role isolation and reset tokens work with real PostgreSQL"
     for (const migration of ["010_user_permissions.sql", "011_password_reset.sql", "012_mobile_registration.sql", "017_device_sessions_and_audit.sql"]) {
       await db.query(await readFile(new URL("../migrations/" + migration, import.meta.url), "utf8"));
     }
+    // The minimal schema above has no tenant helper functions, so apply only the permission-section part of 022.
+    const farmers = await readFile(new URL("../migrations/022_farmers.sql", import.meta.url), "utf8");
+    await db.query(farmers.slice(farmers.indexOf("ALTER TABLE role_permissions")));
     await db.query("GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO test_app; GRANT USAGE ON SCHEMA public TO test_app");
     pool = new pg.Pool({ host: "127.0.0.1", port, user: "test_app", password, database: "postgres", max: 5, statement_timeout: 10_000 });
     const admin: AuthContext = { userId: adminId, organizationId: org, role: "org_admin", tokenVersion: 0 };

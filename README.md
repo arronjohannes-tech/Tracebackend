@@ -7,6 +7,7 @@ Eigenständige Kopie von Asteros mit überarbeiteten mobilen Backend-Abläufen.
 - [Mobile Anwendung](docs/download/Anwendung-Mobile.html)
 - [Aktueller Testbericht](docs/download/Testbericht.html)
 - [Registrierungsfreigabe und mobile Aktivierung](docs/registration-activation.md)
+- [EUDR v2 Spezifikation (integriert)](docs/tracehub-eudr-v2-spec.md)
 
 Backend: `backend/`; Web-Administration: `admin/`; mobile App: `mobile/`.
 Tracehub (Web-Oberfläche im Projektstamm) hat zwei Ansichten, zwischen denen im Kopfbereich gewechselt wird:

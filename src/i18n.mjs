@@ -1,4 +1,4 @@
-import { prodTranslations } from "./i18n-prod.mjs?v=4";
+import { prodTranslations } from "./i18n-prod.mjs?v=5";
 
 export const SUPPORTED_LANGUAGES = ["de", "en", "am"];
 
@@ -13,6 +13,7 @@ export const translations = {
     "aria.language": "Sprache auswählen",
     "nav.overview": "Überblick",
     "nav.suppliers": "Lieferanten",
+    "nav.farmers": "Farmer",
     "nav.plots": "Parzellen",
     "nav.shipments": "Sendungen",
     "nav.risk": "Risiko & Evidenz",
@@ -27,6 +28,7 @@ export const translations = {
     "header.date": "30. Dez. 2026",
     "title.overview": "Compliance Cockpit",
     "title.suppliers": "Lieferanten",
+    "title.farmers": "Farmer",
     "title.plots": "Parzellen & Geodaten",
     "title.shipments": "Sendungen & Mengenbilanz",
     "title.risk": "Risiko & Evidenz",
@@ -192,6 +194,7 @@ export const translations = {
     "aria.language": "Select language",
     "nav.overview": "Overview",
     "nav.suppliers": "Suppliers",
+    "nav.farmers": "Farmers",
     "nav.plots": "Plots",
     "nav.shipments": "Shipments",
     "nav.risk": "Risk & Evidence",
@@ -206,6 +209,7 @@ export const translations = {
     "header.date": "30 Dec 2026",
     "title.overview": "Compliance Cockpit",
     "title.suppliers": "Suppliers",
+    "title.farmers": "Farmers",
     "title.plots": "Plots & Geodata",
     "title.shipments": "Shipments & Mass Balance",
     "title.risk": "Risk & Evidence",
@@ -371,6 +375,7 @@ export const translations = {
     "aria.language": "ቋንቋ ይምረጡ",
     "nav.overview": "አጠቃላይ እይታ",
     "nav.suppliers": "አቅራቢዎች",
+    "nav.farmers": "ገበሬዎች",
     "nav.plots": "የመሬት ክፍሎች",
     "nav.shipments": "ጭነቶች",
     "nav.risk": "አደጋ እና ማስረጃ",
@@ -385,6 +390,7 @@ export const translations = {
     "header.date": "30 ዲሴምበር 2026",
     "title.overview": "የተገዢነት መቆጣጠሪያ",
     "title.suppliers": "አቅራቢዎች",
+    "title.farmers": "ገበሬዎች",
     "title.plots": "መሬቶች እና ጂኦ መረጃ",
     "title.shipments": "ጭነቶች እና የመጠን ሚዛን",
     "title.risk": "አደጋ እና ማስረጃ",

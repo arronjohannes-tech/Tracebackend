@@ -15,6 +15,7 @@ import { registerOperationRoutes } from "./routes/operations.js";
 import { registerSyncRoutes } from "./routes/sync.js";
 import { registerSupplierInvitationRoutes } from "./routes/supplier-invitations.js";
 import { registerDashboardRoutes } from "./controllers/dashboard-controller.js";
+import { registerFarmerRoutes } from "./controllers/farmer-controller.js";
 import { registerShipmentRoutes } from "./controllers/shipment-controller.js";
 import { registerCopernicusRoutes } from "./controllers/copernicus-controller.js";
 import { registerPlotRoutes } from "./controllers/plot-controller.js";
@@ -115,6 +116,7 @@ export async function buildApp(config: AppConfig, pool: Pool): Promise<FastifyIn
   await registerAuthRoutes(app, pool, config, authenticate);
   await registerDashboardRoutes(app, pool, config, authenticate);
   await registerShipmentRoutes(app, pool, config, authenticate);
+  await registerFarmerRoutes(app, pool, config, authenticate);
   await registerPlotRoutes(app, pool, config, authenticate);
   await registerAdminRoutes(app, pool, config, authenticate);
   await registerRoleRoutes(app, pool, authenticate);

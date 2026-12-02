@@ -63,6 +63,7 @@ test("API sections map nested tenant routes and leave combined endpoints filtere
     ["/api/v1/admin/roles", "roles"],
     ["/api/v1/satellite/analyses/id/images/plot", "plots"],
     ["/api/v1/shipments/id", "shipments"],
+    ["/api/v1/farmers/import", "farmers"],
     ["/api/v1/documents/uploads/id/complete", "dds"],
     ["/api/v1/admin/reviews/id", "risk"],
     ["/api/v1/organization", null],

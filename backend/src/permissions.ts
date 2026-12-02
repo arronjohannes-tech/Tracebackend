@@ -3,7 +3,7 @@ import { queryMany } from "./db.js";
 import { forbidden } from "./errors.js";
 import type { AuthContext, Role } from "./types.js";
 
-export const sections = ["overview", "suppliers", "plots", "shipments", "risk", "dds", "guide", "users", "roles"] as const;
+export const sections = ["overview", "suppliers", "farmers", "plots", "shipments", "risk", "dds", "guide", "users", "roles"] as const;
 export type Section = typeof sections[number];
 export type Permission = { read: boolean; write: boolean };
 export type Permissions = Record<Section, Permission>;
@@ -49,6 +49,7 @@ export function routeSection(path: string): Section | null {
   if (/\/roles(?:\/|$)/.test(path)) return "roles";
   if (/\/dashboard$/.test(path)) return null; // Response is filtered per section.
   if (/\/shipments(?:\/|$)/.test(path)) return "shipments";
+  if (/\/farmers(?:\/|$)/.test(path)) return "farmers";
   if (/\/supplier/.test(path)) return "suppliers";
   if (/\/plots|\/plot-corrections|\/satellite|\/geofences|\/sync/.test(path)) return "plots";
   if (/\/reviews|\/audit-logs/.test(path)) return "risk";

@@ -44,7 +44,7 @@ for (const page of ["index-demo.html", "index-prod.html"]) {
 test("all translation keys used by the production script exist", async () => {
   const script = (await Promise.all([
     "../app-prod.js", "../src/access-management.mjs", "../src/password-recovery.mjs",
-    "../src/registration-management.mjs", "../src/google-plot-map.mjs",
+    "../src/registration-management.mjs", "../src/google-plot-map.mjs", "../src/farmer-management.mjs",
   ]
     .map((file) => readFile(new URL(file, import.meta.url), "utf8")))).join("\n");
   const keys = [
@@ -66,7 +66,7 @@ test("all translation keys used by the production script exist", async () => {
     ...["ok", "fail", "pending"].map((tone) => `prod.pv.legend.${tone}`),
     ...["mobile", "tracehub"].map((source) => `prod.ver.source.${source}`),
     ...["mock", "notConfigured", "failed", "running", "completed", "noResult"].map((outcome) => `prod.sat.${outcome}`),
-    ...["overview", "suppliers", "plots", "shipments", "risk", "dds", "guide", "users", "roles"]
+    ...    ["overview", "suppliers", "farmers", "plots", "shipments", "risk", "dds", "guide", "users", "roles"]
       .map((section) => `prod.access.section.${section}`),
     ...[
       "eyebrow", "title", "reload", "search", "all", "pending", "approved", "active", "disabled",

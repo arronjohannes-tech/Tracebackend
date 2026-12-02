@@ -15,14 +15,14 @@ export function selectUserRoles(selected, changedRole, checked) {
 }
 
 export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRead, canEdit, currentUser, refresh, reauthenticate }) {
-  const sections = ["overview", "suppliers", "plots", "shipments", "risk", "dds", "guide", "users", "roles"];
+  const sections = ["overview", "suppliers", "farmers", "plots", "shipments", "risk", "dds", "guide", "users", "roles"];
   let users = [];
   let matrix = null;
   let editing = null;
   const title = (section) => t(`prod.access.section.${section}`);
   const nav = document.querySelector("aside nav");
   nav.insertAdjacentHTML("beforeend", ["users", "roles"].map((section, index) =>
-    `<a class="nav-link" href="#${section}" data-view="${section}"><span>0${index + 8}</span><span data-i18n="prod.access.section.${section}"></span></a>`).join(""));
+    `<a class="nav-link" href="#${section}" data-view="${section}"><span>${String(index + 9).padStart(2, "0")}</span><span data-i18n="prod.access.section.${section}"></span></a>`).join(""));
   document.querySelector("main").insertAdjacentHTML("beforeend", `
     <section class="view" id="users" data-title-key="prod.access.section.users">
       <div class="panel"><div class="panel-heading"><h2 data-i18n="prod.access.section.users"></h2>
