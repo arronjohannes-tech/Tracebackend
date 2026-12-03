@@ -28,7 +28,13 @@
                 <div class="registration-fields">
                     <label>Rechtlicher Firmenname <input name="legalName" required maxlength="200"
                             autocomplete="organization"></label>
-                    <label>Typ <input name="supplierType" maxlength="100" placeholder="z. B. Kooperative"></label>
+                    <label>Typ
+                        <select name="supplierType">
+                            <option value="P" selected>Produzent (P)</option>
+                            <option value="C">Kunde (C)</option>
+                            <option value="D">Lieferant (D)</option>
+                        </select>
+                    </label>
                     <label>Handelsname <input name="tradingName" maxlength="200"></label>
                     <label>Handelsregisternummer <input name="registrationNumber" required maxlength="100"></label>
                     <label>Steuer- oder Umsatzsteuer-ID <input name="taxId" maxlength="100"></label>

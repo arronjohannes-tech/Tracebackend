@@ -61,6 +61,7 @@ const state = {
   organization: null,
   dashboard: null,
   shipments: [],
+  products: [],
   plots: [],
   plotsFailed: false,
   corrections: [],
@@ -152,6 +153,18 @@ const canRead = (section) => Boolean(state.user?.permissions?.[section]?.read);
 const canEdit = (section) => Boolean(state.user?.permissions?.[section]?.write);
 const canWrite = (section = "plots") => canEdit(section) && userRoles().some((role) => WRITE_ROLES.includes(role));
 const canDelete = () => canEdit("shipments") && userRoles().some((role) => ADMIN_ROLES.includes(role));
+const normalizePartnerType = (value) => String(value ?? "").trim().toUpperCase();
+const partnerLabel = (type) => {
+  const normalized = normalizePartnerType(type);
+  if (normalized === "C") return "Kunde";
+  if (normalized === "D") return "Lieferant";
+  if (normalized === "P") return "Produzent";
+  return "—";
+};
+const productName = (product) => {
+  const names = product?.name ?? {};
+  return names[state.language] || names.de || names.en || Object.values(names)[0] || "—";
+};
 
 /* ---------- session ---------- */
 
@@ -517,10 +530,11 @@ async function reloadData() {
   });
   let plots;
   let corrections;
-  [state.dashboard, state.shipments, state.organization, plots, corrections] = await Promise.all([
+  [state.dashboard, state.shipments, state.organization, state.products, plots, corrections] = await Promise.all([
     api("/api/v1/dashboard"),
     canRead("shipments") ? api("/api/v1/shipments") : [],
     api("/api/v1/organization"),
+    canRead("shipments") ? api("/api/v1/products") : [],
     canRead("plots") ? optional("/api/v1/plots") : [],
     canRead("plots") ? optional("/api/v1/plot-corrections") : [],
   ]);
@@ -2172,14 +2186,24 @@ function renderPlotPane(plot) {
 }
 
 function renderShipments() {
+  const summarizedProducts = (shipment) => {
+    const names = (shipment.products || []).map((item) => item.name).filter(Boolean);
+    if (names.length) return names.join(", ");
+    return shipment.product || "—";
+  };
+  const totalQuantity = (shipment) => {
+    const relationalTotal = (shipment.products || [])
+      .reduce((sum, item) => sum + Number(item.quantityKg || 0), 0);
+    return relationalTotal > 0 ? relationalTotal : Number(shipment.quantityKg || 0);
+  };
   $("#shipments-body").innerHTML = state.shipments.length
     ? state.shipments.map((shipment) => `
         <tr data-detail="shipment" data-id="${escapeHtml(shipment.id)}" tabindex="0">
           <td><strong>${escapeHtml(shipment.reference)}</strong><small>${escapeHtml(formatDate(shipment.expectedArrival))}</small></td>
-          <td>${escapeHtml(shipment.product || "—")}</td>
-          <td>${formatNumber(shipment.quantityKg)} kg</td>
+          <td>${escapeHtml(summarizedProducts(shipment))}</td>
+          <td>${formatNumber(totalQuantity(shipment))} kg</td>
           <td>${escapeHtml([shipment.originRegion, shipment.originCountry].filter(Boolean).join(", ") || "—")}</td>
-          <td>${escapeHtml(shipment.supplierName ?? "—")}</td>
+          <td><button type="button" class="btn ghost" data-levels="${shipment.id}">${escapeHtml(String(shipment.levels ?? 0))}</button></td>
           <td>${statusBadge(shipment.status)}</td>
         </tr>`).join("")
     : emptyRow(6, "prod.shipment.empty");
@@ -2339,15 +2363,25 @@ function buildDetail(kind, id) {
   if (kind === "shipment") {
     const s = state.shipments.find((item) => item.id === id);
     if (!s) return null;
+    const products = (s.products || [])
+      .map((item) => `${item.name}: ${formatNumber(Number(item.quantityKg || 0))} kg`)
+      .join(" · ");
+    const partners = (s.partners || [])
+      .map((partner) => `${partner.position} von ${partner.total} · ${partner.name} (${partnerLabel(partner.type)})`)
+      .join(" · ");
+    const supplierNames = (s.suppliers || []).map((item) => item.name).join(", ");
     return {
       eyebrow: t("prod.detail.shipment"), title: s.reference,
       rows: [
         [t("prod.common.status"), statusBadge(s.status), true],
-        [t("prod.shipment.product"), s.product],
+        [t("prod.shipment.product"), products || s.product],
         [t("prod.shipment.hsCode"), s.hsCode],
         [t("shipment.quantity"), `${formatNumber(s.quantityKg)} kg`],
         [t("shipment.origin"), [s.originRegion, s.originCountry].filter(Boolean).join(", ")],
-        [t("prod.shipment.supplier"), s.supplierName],
+        [t("prod.shipment.customer"), s.customerName || "—"],
+        [t("prod.shipment.supplier"), supplierNames || s.supplierName],
+        ["Levels", String(s.levels ?? 0)],
+        ["Partner", partners || "—"],
         [t("prod.shipment.destination"), s.destination],
         [t("prod.shipment.expectedArrival"), formatDate(s.expectedArrival)],
         [t("prod.shipment.notes"), s.notes],
@@ -2495,26 +2529,65 @@ function openOrganization() {
 /* ---------- shipments ---------- */
 
 function openShipmentForm(shipment = null) {
+  const createProductRow = (item = null) => {
+    const options = state.products.map((product) =>
+      `<option value="${escapeHtml(product.id)}">${escapeHtml(productName(product))}</option>`).join("");
+    const row = document.createElement("div");
+    row.className = "form-grid shipment-product-row";
+    row.dataset.productRow = "true";
+    row.innerHTML = `
+      <label>${escapeHtml(t("prod.shipment.product"))}
+        <select name="productId" required>
+          <option value="">${escapeHtml(t("prod.common.select"))}</option>
+          ${options}
+        </select>
+      </label>
+      <label>${escapeHtml(t("shipment.quantity"))}
+        <input type="number" step="0.01" min="0.01" name="productQuantityKg" required>
+      </label>
+      <div class="form-actions"><button type="button" class="secondary-button" data-remove-product>${escapeHtml(t("prod.common.delete"))}</button></div>`;
+    if (item) {
+      row.querySelector('[name="productId"]').value = item.productId || "";
+      row.querySelector('[name="productQuantityKg"]').value = String(item.quantityKg ?? "");
+    }
+    return row;
+  };
   state.editingShipmentId = shipment?.id ?? null;
   const form = $("#shipment-form");
   form.reset();
   $("#shipment-dialog-title").textContent = t(shipment ? "prod.shipment.editTitle" : "prod.shipment.createTitle");
-  $("#shipment-supplier").innerHTML =
-    `<option value="">${escapeHtml(t("prod.shipment.noSupplier"))}</option>` +
-    state.dashboard.suppliers.map((supplier) =>
-      `<option value="${escapeHtml(supplier.id)}">${escapeHtml(supplier.name)}</option>`).join("");
+  const customers = state.dashboard.suppliers.filter((supplier) => normalizePartnerType(supplier.type) === "C");
+  $("#shipment-customer").innerHTML =
+    `<option value="">${escapeHtml(t("prod.common.select"))}</option>` +
+    customers.map((customer) =>
+      `<option value="${escapeHtml(customer.id)}">${escapeHtml(customer.name)}</option>`).join("");
+  const suppliers = state.dashboard.suppliers.filter((supplier) => normalizePartnerType(supplier.type) === "D");
+  $("#shipment-suppliers").innerHTML = suppliers.map((supplier) =>
+    `<option value="${escapeHtml(supplier.id)}">${escapeHtml(supplier.name)}</option>`).join("");
   $("#shipment-status").innerHTML = SHIPMENT_STATUSES.map((status) =>
     `<option value="${status}">${escapeHtml(labelFor("prod.status", status))}</option>`).join("");
+  const rowsContainer = $("#shipment-product-rows");
+  rowsContainer.innerHTML = "";
   if (shipment) {
     const values = {
-      reference: shipment.reference, product: shipment.product, hsCode: shipment.hsCode,
-      quantityKg: shipment.quantityKg, originCountry: shipment.originCountry,
-      originRegion: shipment.originRegion, supplierId: shipment.supplierId ?? "",
-      destination: shipment.destination, status: shipment.status,
-      expectedArrival: shipment.expectedArrival ?? "", notes: shipment.notes,
+      reference: shipment.reference,
+      hsCode: shipment.hsCode,
+      customerId: shipment.customerId ?? "",
+      originCountry: shipment.originCountry,
+      originRegion: shipment.originRegion,
+      destination: shipment.destination,
+      status: shipment.status,
+      expectedArrival: shipment.expectedArrival ?? "",
+      notes: shipment.notes,
     };
     for (const [name, value] of Object.entries(values)) form.elements[name].value = value;
+    const supplierIds = new Set(shipment.supplierIds ?? []);
+    [...$("#shipment-suppliers").options].forEach((option) => {
+      option.selected = supplierIds.has(option.value);
+    });
+    (shipment.products || []).forEach((product) => rowsContainer.append(createProductRow(product)));
   }
+  if (!rowsContainer.children.length) rowsContainer.append(createProductRow());
   $("#shipment-form-status").textContent = "";
   $$("dialog[open]").forEach((dialog) => dialog.close());
   $("#shipment-dialog").showModal();
@@ -2524,20 +2597,31 @@ $("#shipment-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const data = new FormData(form);
+  const products = [...$$("[data-product-row]", $("#shipment-product-rows"))]
+    .map((row) => ({
+      productId: String(row.querySelector('[name="productId"]').value || "").trim(),
+      quantityKg: Number(row.querySelector('[name="productQuantityKg"]').value),
+    }))
+    .filter((item) => item.productId && Number.isFinite(item.quantityKg) && item.quantityKg > 0);
+  const supplierIds = [...$("#shipment-suppliers").selectedOptions].map((option) => option.value);
   const payload = {
     reference: String(data.get("reference")).trim(),
-    product: String(data.get("product")).trim(),
     hsCode: String(data.get("hsCode")).trim(),
-    quantityKg: Number(data.get("quantityKg")),
+    customerId: String(data.get("customerId") || "").trim(),
+    supplierIds,
+    products,
     originCountry: String(data.get("originCountry")).trim(),
     originRegion: String(data.get("originRegion")).trim(),
-    supplierId: data.get("supplierId") || null,
     destination: String(data.get("destination")).trim(),
     status: data.get("status"),
     expectedArrival: data.get("expectedArrival") || null,
     notes: String(data.get("notes")).trim(),
   };
   const status = $("#shipment-form-status");
+  if (!payload.customerId || !payload.supplierIds.length || !payload.products.length) {
+    status.textContent = t("prod.common.required");
+    return;
+  }
   const submit = form.querySelector('[type="submit"]');
   const editing = state.editingShipmentId;
   submit.disabled = true;
@@ -2583,7 +2667,47 @@ function confirmShipmentDelete(shipment) {
   $("#confirm-dialog").showModal();
 }
 
+function openShipmentPartners(shipmentId) {
+  const shipment = state.shipments.find((item) => item.id === shipmentId);
+  if (!shipment) return;
+  const partners = shipment.partners || [];
+  $("#shipment-partners-body").innerHTML = partners.length
+    ? partners.map((partner) => `
+      <li><strong>${escapeHtml(`${partner.position} von ${partner.total}`)}</strong> · ${escapeHtml(partner.name)} · ${escapeHtml(partnerLabel(partner.type))}</li>`).join("")
+    : `<li>${escapeHtml("—")}</li>`;
+  $$("dialog[open]").forEach((dialog) => dialog.close());
+  $("#shipment-partners-dialog").showModal();
+}
+
 $("#new-shipment-button").addEventListener("click", () => openShipmentForm());
+$("#shipment-add-product").addEventListener("click", () => {
+  const rowsContainer = $("#shipment-product-rows");
+  const options = state.products.map((product) =>
+    `<option value="${escapeHtml(product.id)}">${escapeHtml(productName(product))}</option>`).join("");
+  const row = document.createElement("div");
+  row.className = "form-grid shipment-product-row";
+  row.dataset.productRow = "true";
+  row.innerHTML = `
+    <label>${escapeHtml(t("prod.shipment.product"))}
+      <select name="productId" required>
+        <option value="">${escapeHtml(t("prod.common.select"))}</option>
+        ${options}
+      </select>
+    </label>
+    <label>${escapeHtml(t("shipment.quantity"))}
+      <input type="number" step="0.01" min="0.01" name="productQuantityKg" required>
+    </label>
+    <div class="form-actions"><button type="button" class="secondary-button" data-remove-product>${escapeHtml(t("prod.common.delete"))}</button></div>`;
+  rowsContainer.append(row);
+});
+$("#shipment-product-rows").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-remove-product]");
+  if (!button) return;
+  const rows = $$("[data-product-row]", $("#shipment-product-rows"));
+  if (rows.length <= 1) return;
+  button.closest("[data-product-row]")?.remove();
+});
+$("#shipment-partners-close")?.addEventListener("click", () => $("#shipment-partners-dialog").close());
 
 $("#detail-actions").addEventListener("click", (event) => {
   const action = event.target.closest("[data-action]")?.dataset.action;
@@ -3022,6 +3146,11 @@ document.addEventListener("click", (event) => {
     else openPlotTab(plotTab.dataset.plotTab);
     return;
   }
+  const levelsButton = event.target.closest("[data-levels]");
+  if (levelsButton) {
+    openShipmentPartners(levelsButton.dataset.levels);
+    return;
+  }
   const row = event.target.closest("[data-detail]");
   if (row) {
     openDetail(row.dataset.detail, row.dataset.id);
@@ -3078,6 +3207,12 @@ document.addEventListener("keydown", (event) => {
   if (plotRow) {
     event.preventDefault();
     openPlotTab(plotRow.dataset.plotTab);
+    return;
+  }
+  const levelsButton = event.target.closest?.("[data-levels]");
+  if (levelsButton) {
+    event.preventDefault();
+    openShipmentPartners(levelsButton.dataset.levels);
     return;
   }
   const row = event.target.closest?.("tr[data-detail], li[data-detail]");

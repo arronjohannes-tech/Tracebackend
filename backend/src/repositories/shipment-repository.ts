@@ -7,12 +7,15 @@ export type ShipmentStatus = (typeof shipmentStatuses)[number];
 
 export type ShipmentInput = {
     reference: string;
-    product: string;
     hsCode: string;
-    quantityKg: number;
+    customerId: string;
+    supplierIds: string[];
+    products: Array<{
+        productId: string;
+        quantityKg: number;
+    }>;
     originCountry: string;
     originRegion: string;
-    supplierId: string | null;
     destination: string;
     status: ShipmentStatus;
     expectedArrival: string | null;
@@ -25,6 +28,9 @@ type ShipmentRow = {
     product: string;
     hs_code: string;
     quantity_kg: string;
+    customer_id: string | null;
+    customer_name: string | null;
+    customer_type: string | null;
     origin_country: string;
     origin_region: string;
     supplier_id: string | null;
@@ -33,30 +39,154 @@ type ShipmentRow = {
     status: ShipmentStatus;
     expected_arrival: string | null;
     notes: string;
+    suppliers: Array<{
+        id: string;
+        name: string;
+        type: string;
+        position: number;
+    }> | null;
+    products: Array<{
+        productId: string;
+        name: string;
+        shortText: string;
+        productType: "I" | "N";
+        weight: number | null;
+        volume: number | null;
+        legalRequirement: boolean;
+        legalRequirementName: string;
+        quantityKg: number;
+        position: number;
+    }> | null;
     created_at: Date;
     updated_at: Date;
 };
 
 const selectColumns = `
-  s.id, s.reference, s.product, s.hs_code, s.quantity_kg, s.origin_country, s.origin_region,
-  s.supplier_id, sup.name AS supplier_name, s.destination, s.status,
+  s.id, s.reference, s.product, s.hs_code, s.quantity_kg, s.customer_id,
+  cust.name AS customer_name, cust.supplier_type AS customer_type,
+  s.origin_country, s.origin_region, s.supplier_id, sup.name AS supplier_name, s.destination, s.status,
   to_char(s.expected_arrival, 'YYYY-MM-DD') AS expected_arrival,
-  s.notes, s.created_at, s.updated_at`;
+  s.notes, s.created_at, s.updated_at,
+  ss.suppliers, sp.products`;
 const fromClause = `
   FROM shipments s
-  LEFT JOIN suppliers sup ON sup.organization_id = s.organization_id AND sup.id = s.supplier_id`;
+  LEFT JOIN suppliers sup ON sup.organization_id = s.organization_id AND sup.id = s.supplier_id
+  LEFT JOIN suppliers cust ON cust.organization_id = s.organization_id AND cust.id = s.customer_id
+  LEFT JOIN LATERAL (
+    SELECT jsonb_agg(
+      jsonb_build_object(
+        'id', su.id,
+        'name', su.name,
+        'type', su.supplier_type,
+        'position', rel.position
+      )
+      ORDER BY rel.position, rel.created_at
+    ) AS suppliers
+    FROM shipment_suppliers rel
+    JOIN suppliers su ON su.organization_id = rel.organization_id AND su.id = rel.supplier_id
+    WHERE rel.organization_id = s.organization_id AND rel.shipment_id = s.id
+  ) ss ON true
+  LEFT JOIN LATERAL (
+    SELECT jsonb_agg(
+      jsonb_build_object(
+        'productId', p.id,
+        'name', COALESCE(NULLIF(p.name_json->>'de', ''), NULLIF(p.name_json->>'en', ''), ''),
+        'shortText', COALESCE(NULLIF(p.short_text_json->>'de', ''), NULLIF(p.short_text_json->>'en', ''), ''),
+        'productType', p.product_type,
+        'weight', p.weight,
+        'volume', p.volume,
+        'legalRequirement', p.legal_requirement,
+        'legalRequirementName', p.legal_requirement_name,
+        'quantityKg', rel.quantity_kg,
+        'position', rel.position
+      )
+      ORDER BY rel.position, rel.created_at
+    ) AS products
+    FROM shipment_products rel
+    JOIN products p ON p.organization_id = rel.organization_id AND p.id = rel.product_id
+    WHERE rel.organization_id = s.organization_id AND rel.shipment_id = s.id
+  ) sp ON true`;
+
+const PARTNER_TYPES = ["C", "P", "D"] as const;
+
+function normalizePartnerType(value: string | null | undefined) {
+    const upper = (value ?? "").trim().toUpperCase();
+    if (PARTNER_TYPES.includes(upper as (typeof PARTNER_TYPES)[number])) return upper;
+    return "";
+}
+
+type PartnerView = {
+    id: string;
+    name: string;
+    type: string;
+    role: "customer" | "supplier";
+    position: number;
+    total: number;
+};
+
+function withTotals(partners: Omit<PartnerView, "total">[]) {
+    const total = partners.length;
+    return partners.map((partner) => ({ ...partner, total }));
+}
 
 export function shipmentJson(row: ShipmentRow) {
+    const supplierPartners = Array.isArray(row.suppliers)
+        ? row.suppliers.map((supplier) => ({
+            id: supplier.id,
+            name: supplier.name,
+            type: normalizePartnerType(supplier.type),
+            role: "supplier" as const,
+            position: Number(supplier.position) + 1,
+        }))
+        : [];
+    const customerPartner = row.customer_id
+        ? [{
+            id: row.customer_id,
+            name: row.customer_name ?? "",
+            type: normalizePartnerType(row.customer_type),
+            role: "customer" as const,
+            position: 1,
+        }]
+        : [];
+    const partners = withTotals([
+        ...customerPartner,
+        ...supplierPartners,
+    ]);
+    const products = Array.isArray(row.products)
+        ? row.products.map((product) => ({
+            productId: product.productId,
+            name: product.name,
+            shortText: product.shortText,
+            productType: product.productType,
+            weight: product.weight,
+            volume: product.volume,
+            legalRequirement: product.legalRequirement,
+            legalRequirementName: product.legalRequirementName,
+            quantityKg: Number(product.quantityKg),
+            position: Number(product.position),
+        }))
+        : [];
+    const firstSupplier = supplierPartners[0] ?? null;
+    const firstProduct = products[0] ?? null;
+    const quantityKg = products.reduce((sum, product) => sum + Number(product.quantityKg), 0);
+    const levels = partners.length;
     return {
         id: row.id,
         reference: row.reference,
-        product: row.product,
+        product: firstProduct?.name ?? row.product ?? "",
         hsCode: row.hs_code,
-        quantityKg: Number(row.quantity_kg),
+        quantityKg: quantityKg > 0 ? quantityKg : Number(row.quantity_kg),
+        customerId: row.customer_id,
+        customerName: row.customer_name,
         originCountry: row.origin_country,
         originRegion: row.origin_region,
-        supplierId: row.supplier_id,
-        supplierName: row.supplier_name,
+        supplierId: firstSupplier?.id ?? row.supplier_id,
+        supplierName: firstSupplier?.name ?? row.supplier_name,
+        supplierIds: supplierPartners.map((partner) => partner.id),
+        suppliers: supplierPartners,
+        levels,
+        partners,
+        products,
         destination: row.destination,
         status: row.status,
         expectedArrival: row.expected_arrival,
@@ -87,17 +217,20 @@ export async function insertShipment(
     userId: string,
     input: ShipmentInput,
 ) {
+    const normalized = await normalizeShipmentInput(client, organizationId, input);
     const created = await queryOne<{ id: string }>(client,
         `INSERT INTO shipments
            (organization_id, reference, product, hs_code, quantity_kg, origin_country, origin_region,
-            supplier_id, destination, status, expected_arrival, notes, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            supplier_id, customer_id, destination, status, expected_arrival, notes, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          RETURNING id`,
         [
-            organizationId, input.reference, input.product, input.hsCode, input.quantityKg,
-            input.originCountry, input.originRegion, input.supplierId, input.destination,
-            input.status, input.expectedArrival, input.notes, userId,
+            organizationId, normalized.reference, normalized.product, normalized.hsCode, normalized.quantityKg,
+            normalized.originCountry, normalized.originRegion, normalized.primarySupplierId, normalized.customerId,
+            normalized.destination, normalized.status, normalized.expectedArrival, normalized.notes, userId,
         ]);
+    await replaceShipmentSuppliers(client, organizationId, created!.id, normalized.supplierIds);
+    await replaceShipmentProducts(client, organizationId, created!.id, normalized.products);
     return getShipment(client, organizationId, created!.id);
 }
 
@@ -107,6 +240,7 @@ export async function updateShipment(
     id: string,
     input: ShipmentInput,
 ) {
+    const normalized = await normalizeShipmentInput(client, organizationId, input);
     const shipment = await queryOne<{ id: string }>(client,
         "SELECT id FROM shipments WHERE organization_id = $1 AND id = $2 FOR UPDATE",
         [organizationId, id]);
@@ -116,22 +250,26 @@ export async function updateShipment(
           WHERE organization_id = $1 AND shipment_id = $2
             AND supplier_id IS DISTINCT FROM $3
           LIMIT 1`,
-        [organizationId, id, input.supplierId]);
+        [organizationId, id, normalized.primarySupplierId]);
     if (incompatiblePlot) {
         throw conflict("SHIPMENT_SUPPLIER_MISMATCH", "A shipment linked to a plot must keep the same supplier.");
     }
     const updated = await queryOne<{ id: string }>(client,
         `UPDATE shipments
             SET reference = $3, product = $4, hs_code = $5, quantity_kg = $6, origin_country = $7,
-                origin_region = $8, supplier_id = $9, destination = $10, status = $11,
-                expected_arrival = $12, notes = $13
+                origin_region = $8, supplier_id = $9, customer_id = $10, destination = $11, status = $12,
+                expected_arrival = $13, notes = $14
           WHERE organization_id = $1 AND id = $2
           RETURNING id`,
         [
-            organizationId, id, input.reference, input.product, input.hsCode, input.quantityKg,
-            input.originCountry, input.originRegion, input.supplierId, input.destination,
-            input.status, input.expectedArrival, input.notes,
+            organizationId, id, normalized.reference, normalized.product, normalized.hsCode, normalized.quantityKg,
+            normalized.originCountry, normalized.originRegion, normalized.primarySupplierId, normalized.customerId,
+            normalized.destination, normalized.status, normalized.expectedArrival, normalized.notes,
         ]);
+    if (updated) {
+        await replaceShipmentSuppliers(client, organizationId, id, normalized.supplierIds);
+        await replaceShipmentProducts(client, organizationId, id, normalized.products);
+    }
     return updated ? getShipment(client, organizationId, updated.id) : null;
 }
 
@@ -150,4 +288,165 @@ export async function deleteShipment(client: PoolClient, organizationId: string,
         "DELETE FROM shipments WHERE organization_id = $1 AND id = $2 RETURNING id",
         [organizationId, id]);
     return Boolean(deleted);
+}
+
+async function normalizeShipmentInput(client: PoolClient, organizationId: string, input: ShipmentInput) {
+    const uniqueSupplierIds = dedupeIds(input.supplierIds);
+    const uniqueProducts = dedupeProducts(input.products);
+    if (!input.customerId) {
+        throw conflict("SHIPMENT_CUSTOMER_REQUIRED", "A shipment must have a customer.");
+    }
+    if (uniqueSupplierIds.length === 0) {
+        throw conflict("SHIPMENT_SUPPLIER_REQUIRED", "A shipment must include at least one supplier.");
+    }
+    if (uniqueProducts.length === 0) {
+        throw conflict("SHIPMENT_PRODUCT_REQUIRED", "A shipment must include at least one product.");
+    }
+    await assertCustomerType(client, organizationId, input.customerId);
+    await assertSupplierTypes(client, organizationId, uniqueSupplierIds);
+    await assertProductIds(client, organizationId, uniqueProducts.map((item) => item.productId));
+
+    const quantityKg = uniqueProducts.reduce((sum, item) => sum + Number(item.quantityKg), 0);
+    const firstProduct = await queryOne<{ name: string }>(client,
+        `SELECT COALESCE(NULLIF(name_json->>'de', ''), NULLIF(name_json->>'en', ''), '') AS name
+           FROM products WHERE organization_id = $1 AND id = $2`,
+        [organizationId, uniqueProducts[0].productId]);
+
+    return {
+        reference: input.reference,
+        hsCode: input.hsCode,
+        customerId: input.customerId,
+        supplierIds: uniqueSupplierIds,
+        products: uniqueProducts,
+        originCountry: input.originCountry,
+        originRegion: input.originRegion,
+        destination: input.destination,
+        status: input.status,
+        expectedArrival: input.expectedArrival,
+        notes: input.notes,
+        quantityKg,
+        product: firstProduct?.name ?? "",
+        primarySupplierId: uniqueSupplierIds[0] ?? null,
+    };
+}
+
+function dedupeIds(values: string[]) {
+    const seen = new Set<string>();
+    const next: string[] = [];
+    for (const value of values) {
+        if (!value || seen.has(value)) continue;
+        seen.add(value);
+        next.push(value);
+    }
+    return next;
+}
+
+function dedupeProducts(values: Array<{ productId: string; quantityKg: number }>) {
+    const seen = new Set<string>();
+    const next: Array<{ productId: string; quantityKg: number }> = [];
+    for (const value of values) {
+        if (!value?.productId || seen.has(value.productId)) continue;
+        seen.add(value.productId);
+        next.push({ productId: value.productId, quantityKg: Number(value.quantityKg) });
+    }
+    return next;
+}
+
+async function assertCustomerType(client: PoolClient, organizationId: string, customerId: string) {
+    const row = await queryOne<{ supplier_type: string | null }>(client,
+        "SELECT supplier_type FROM suppliers WHERE organization_id = $1 AND id = $2",
+        [organizationId, customerId]);
+    if (!row) throw conflict("SHIPMENT_CUSTOMER_NOT_FOUND", "The selected customer does not exist.");
+    if (normalizePartnerType(row.supplier_type) !== "C") {
+        throw conflict("SHIPMENT_CUSTOMER_TYPE_INVALID", "Only partners with type C are allowed as customer.");
+    }
+}
+
+async function assertSupplierTypes(client: PoolClient, organizationId: string, supplierIds: string[]) {
+    const rows = await queryMany<{ id: string; supplier_type: string | null }>(client,
+        `SELECT id, supplier_type FROM suppliers
+          WHERE organization_id = $1 AND id = ANY($2::uuid[])`,
+        [organizationId, supplierIds]);
+    if (rows.length !== supplierIds.length) {
+        throw conflict("SHIPMENT_SUPPLIER_NOT_FOUND", "At least one selected supplier does not exist.");
+    }
+    const invalid = rows.find((row) => normalizePartnerType(row.supplier_type) !== "D");
+    if (invalid) {
+        throw conflict("SHIPMENT_SUPPLIER_TYPE_INVALID", "Only partners with type D are allowed as supplier.");
+    }
+}
+
+async function assertProductIds(client: PoolClient, organizationId: string, productIds: string[]) {
+    const rows = await queryMany<{ id: string }>(client,
+        "SELECT id FROM products WHERE organization_id = $1 AND id = ANY($2::uuid[])",
+        [organizationId, productIds]);
+    if (rows.length !== productIds.length) {
+        throw conflict("SHIPMENT_PRODUCT_NOT_FOUND", "At least one selected product does not exist.");
+    }
+}
+
+async function replaceShipmentSuppliers(client: PoolClient, organizationId: string, shipmentId: string, supplierIds: string[]) {
+    await client.query(
+        "DELETE FROM shipment_suppliers WHERE organization_id = $1 AND shipment_id = $2",
+        [organizationId, shipmentId],
+    );
+    for (let index = 0; index < supplierIds.length; index += 1) {
+        await client.query(
+            `INSERT INTO shipment_suppliers (organization_id, shipment_id, supplier_id, position)
+             VALUES ($1, $2, $3, $4)`,
+            [organizationId, shipmentId, supplierIds[index], index + 1],
+        );
+    }
+}
+
+async function replaceShipmentProducts(
+    client: PoolClient,
+    organizationId: string,
+    shipmentId: string,
+    products: Array<{ productId: string; quantityKg: number }>,
+) {
+    await client.query(
+        "DELETE FROM shipment_products WHERE organization_id = $1 AND shipment_id = $2",
+        [organizationId, shipmentId],
+    );
+    for (let index = 0; index < products.length; index += 1) {
+        await client.query(
+            `INSERT INTO shipment_products (organization_id, shipment_id, product_id, quantity_kg, position)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [organizationId, shipmentId, products[index].productId, products[index].quantityKg, index + 1],
+        );
+    }
+}
+
+export async function listProducts(client: PoolClient, organizationId: string) {
+    const rows = await queryMany<{
+        id: string;
+        name_json: Record<string, string> | null;
+        short_text_json: Record<string, string> | null;
+        product_type: "I" | "N";
+        weight: string | null;
+        volume: string | null;
+        legal_requirement: boolean;
+        legal_requirement_name: string;
+        created_at: Date;
+        updated_at: Date;
+    }>(client,
+        `SELECT id, name_json, short_text_json, product_type, weight, volume,
+                legal_requirement, legal_requirement_name, created_at, updated_at
+           FROM products
+          WHERE organization_id = $1
+          ORDER BY created_at DESC`,
+        [organizationId]);
+    return rows.map((row) => ({
+        id: row.id,
+        name: row.name_json ?? {},
+        shortText: row.short_text_json ?? {},
+        productType: row.product_type,
+        weight: row.weight === null ? null : Number(row.weight),
+        volume: row.volume === null ? null : Number(row.volume),
+        legalRequirement: row.legal_requirement,
+        legalRequirementName: row.legal_requirement_name,
+        createdAt: row.created_at.toISOString(),
+        updatedAt: row.updated_at.toISOString(),
+    }));
 }

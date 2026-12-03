@@ -30,6 +30,9 @@ export async function registerShipmentRoutes(
         return sendData(reply, await service.get(authOf(request), organizationFromRequest(request), id));
     });
 
+    app.get("/api/v1/products", secured, async (request, reply) =>
+        sendData(reply, await service.listProducts(authOf(request), organizationFromRequest(request))));
+
     app.post("/api/v1/shipments", secured, async (request, reply) => {
         const auth = requireRoles(request, writers);
         const body = parse(shipmentCreateSchema, request.body);

@@ -119,6 +119,8 @@ const rows = [
   ["prod.common.close", "Schließen", "Close", "ዝጋ"],
   ["prod.common.cancel", "Abbrechen", "Cancel", "ሰርዝ"],
   ["prod.common.save", "Speichern", "Save", "አስቀምጥ"],
+  ["prod.common.select", "Bitte auswählen", "Please select", "እባክዎ ይምረጡ"],
+  ["prod.common.required", "Bitte Pflichtfelder ausfüllen.", "Please fill in the required fields.", "እባክዎ የሚያስፈልጉ መስኮችን ይሙሉ።"],
   ["prod.common.edit", "Ändern", "Edit", "አርትዕ"],
   ["prod.common.delete", "Löschen", "Delete", "ሰርዝ"],
   ["prod.common.empty", "Keine Daten vorhanden.", "No data available.", "ምንም መረጃ የለም።"],
@@ -175,6 +177,7 @@ const rows = [
   ["prod.detail.plot", "PARZELLE", "PLOT", "የመሬት ክፍል"],
 
   ["prod.shipment.supplier", "Lieferant", "Supplier", "አቅራቢ"],
+  ["prod.shipment.customer", "Kunde", "Customer", "ደንበኛ"],
   ["prod.shipment.new", "+ Neue Sendung", "+ New shipment", "+ አዲስ ጭነት"],
   ["prod.shipment.empty", "Es sind noch keine Sendungen angelegt.", "No shipments have been created yet.", "እስካሁን ምንም ጭነት አልተፈጠረም።"],
   ["prod.shipment.reference", "Referenz", "Reference", "ማጣቀሻ"],

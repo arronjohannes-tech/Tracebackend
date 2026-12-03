@@ -221,6 +221,9 @@ export type OrganizationDetails = {
         satelliteEnabled: boolean;
         evidencePackEnabled: boolean;
         euMode: string;
+        eudrV2Enabled: boolean;
+        eudrV2AssessmentsEnabled: boolean;
+        eudrV2UiEnabled: boolean;
     } | null;
     members: Array<{ id: string; displayName: string; email: string; role: string; active: boolean }>;
 };
@@ -246,8 +249,18 @@ export async function getOrganization(
   `, [organizationId]);
     if (!organization) return null;
     const config = options.includeConfig
-        ? await queryOne<{ satellite_enabled: boolean; evidence_pack_enabled: boolean; eu_mode: string }>(client,
-            "SELECT satellite_enabled, evidence_pack_enabled, eu_mode FROM organization_api_config WHERE organization_id = $1",
+        ? await queryOne<{
+            satellite_enabled: boolean;
+            evidence_pack_enabled: boolean;
+            eu_mode: string;
+            eudr_v2_enabled: boolean;
+            eudr_v2_assessments_enabled: boolean;
+            eudr_v2_ui_enabled: boolean;
+        }>(client,
+            `SELECT satellite_enabled, evidence_pack_enabled, eu_mode,
+                    eudr_v2_enabled, eudr_v2_assessments_enabled, eudr_v2_ui_enabled
+               FROM organization_api_config
+              WHERE organization_id = $1`,
             [organizationId])
         : null;
     const members = options.includeMembers
@@ -275,6 +288,9 @@ export async function getOrganization(
                 satelliteEnabled: config.satellite_enabled,
                 evidencePackEnabled: config.evidence_pack_enabled,
                 euMode: config.eu_mode,
+                eudrV2Enabled: config.eudr_v2_enabled,
+                eudrV2AssessmentsEnabled: config.eudr_v2_assessments_enabled,
+                eudrV2UiEnabled: config.eudr_v2_ui_enabled,
             }
             : null,
         members: members.map((row) => ({

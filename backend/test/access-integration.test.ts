@@ -216,6 +216,9 @@ test("user lifecycle, role isolation and reset tokens work with real PostgreSQL"
         CREATE TABLE organization_api_config (
           organization_id uuid PRIMARY KEY REFERENCES organizations(id), satellite_enabled boolean DEFAULT false,
           satellite_endpoint text, satellite_api_key_ciphertext text, evidence_pack_enabled boolean DEFAULT false,
+          eudr_v2_enabled boolean NOT NULL DEFAULT false,
+          eudr_v2_assessments_enabled boolean NOT NULL DEFAULT false,
+          eudr_v2_ui_enabled boolean NOT NULL DEFAULT false,
           eu_mode text DEFAULT 'mock', eu_endpoint text, eu_timeout_ms integer DEFAULT 15000,
           eu_username_ciphertext text, eu_password_ciphertext text, eu_client_id_ciphertext text,
           extra_config jsonb DEFAULT '{}', updated_at timestamptz DEFAULT now()

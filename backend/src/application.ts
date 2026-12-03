@@ -14,6 +14,7 @@ import { registerDocumentRoutes } from "./routes/documents.js";
 import { registerOperationRoutes } from "./routes/operations.js";
 import { registerSyncRoutes } from "./routes/sync.js";
 import { registerSupplierInvitationRoutes } from "./routes/supplier-invitations.js";
+import { registerEudrAssessmentRoutes } from "./controllers/eudr-assessment-controller.js";
 import { registerDashboardRoutes } from "./controllers/dashboard-controller.js";
 import { registerFarmerRoutes } from "./controllers/farmer-controller.js";
 import { registerShipmentRoutes } from "./controllers/shipment-controller.js";
@@ -127,6 +128,7 @@ export async function buildApp(config: AppConfig, pool: Pool): Promise<FastifyIn
   await registerSupplierInvitationRoutes(app, pool, config, authenticate);
   await registerDocumentRoutes(app, pool, config, authenticate);
   await registerOperationRoutes(app, pool, config, authenticate);
+  await registerEudrAssessmentRoutes(app, pool, config, authenticate);
 
   app.addHook("onResponse", async (request, reply) => {
     const sessionId = request.auth?.sessionId;

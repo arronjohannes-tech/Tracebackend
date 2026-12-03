@@ -64,12 +64,12 @@ Pro Assessment werden gespeichert:
 
 ## 4.1 Neue v2-Routen (additiv)
 
-- `POST /api/v1/eudr/assessments`
+- `POST /api/v1/eudr/assessments/run`
   - startet Assessment-Job (asynchron) für 1..n Plot-IDs
   - benötigt `Idempotency-Key`
 - `GET /api/v1/eudr/assessments/:id`
   - liefert Jobstatus + Ergebniszusammenfassung
-- `GET /api/v1/eudr/assessments/:id/evidence`
+- `GET /api/v1/eudr/evidence/:id`
   - liefert Evidence-Metadaten/Download-Referenzen
 
 ## 4.2 Bestehende Routen bleiben gültig
@@ -117,6 +117,12 @@ Alle neuen Tabellen erhalten:
 - RLS mit bestehendem Tenant-Pattern aus [`backend/migrations/001_initial.sql`](/D:/AJ_JS_PROJECTS/AJ_Projects/Tracebackend/backend/migrations/001_initial.sql)
 - `updated_at`-Trigger via `set_updated_at()`
 - audit-relevante Änderungsereignisse via bestehendem Audit-Service
+
+Feature-Toggles (additiv, rückwärtskompatibel) in `organization_api_config`:
+
+- `eudr_v2_enabled`
+- `eudr_v2_assessments_enabled`
+- `eudr_v2_ui_enabled`
 
 ## 6) Fachlogik v2
 
@@ -210,10 +216,11 @@ Die bestehende Trennung zwischen visueller Kartenfunktion und formaler EUDR-Bewe
 
 ## Phase A – Schema + Service-Skelett (1–2 Wochen)
 
-- neue Migration `022_eudr_assessments.sql`
+- neue Migration `023_eudr_v2.sql`
 - Tabellen + RLS + Indizes + Trigger
 - neues Service-Modul `backend/src/services/eudr-assessment-service.ts`
 - neues Repository `backend/src/repositories/eudr-assessment-repository.ts`
+- EO-Preflight-Extension-Point im Service (`EudrAssessmentEngine`) mit Default-Provider `integration_pending`
 
 ## Phase B – API + Workflow (1–2 Wochen)
 
@@ -242,6 +249,7 @@ Backend-Tests erweitern (bestehendes Muster unter [`backend/test/`](/D:/AJ_JS_PR
 - Idempotency und Concurrency
 - RLS-Schutz auf neuen Tabellen
 - deterministische Risikologik
+- EUDR-v2 Endpoint-Tests in [`eudr-assessment.test.ts`](/D:/AJ_JS_PROJECTS/AJ_Projects/Tracebackend/backend/test/eudr-assessment.test.ts) (Feature-Flags, Idempotency, Read/Evidence)
 - Evidence-Referenzen und Hash-Integrität
 
 Messbare Abnahme:

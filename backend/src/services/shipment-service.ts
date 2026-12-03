@@ -12,15 +12,19 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
     const date = new Date(`${value}T00:00:00Z`);
     return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }, "Invalid calendar date.");
+const shipmentProductSchema = z.object({
+    productId: uuidSchema,
+    quantityKg: z.number().positive().max(999_999_999),
+});
 
 export const shipmentCreateSchema = z.object({
     reference: z.string().trim().min(1).max(80),
-    product: text(200).default(""),
     hsCode: text(20).default("0901"),
-    quantityKg: z.number().positive().max(999_999_999),
+    customerId: uuidSchema,
+    supplierIds: z.array(uuidSchema).min(1),
+    products: z.array(shipmentProductSchema).min(1),
     originCountry: text(100).default(""),
     originRegion: text(200).default(""),
-    supplierId: uuidSchema.nullable().default(null),
     destination: text(200).default(""),
     status: z.enum(repository.shipmentStatuses).default("planned"),
     expectedArrival: isoDate.nullable().default(null),
@@ -72,12 +76,15 @@ export function createShipmentService(pool: Pool) {
                 if (!current) throw notFound("Shipment");
                 const merged = shipmentCreateSchema.parse({
                     reference: current.reference,
-                    product: current.product,
                     hsCode: current.hsCode,
-                    quantityKg: current.quantityKg,
+                    customerId: current.customerId,
+                    supplierIds: current.supplierIds ?? [],
+                    products: current.products?.map((product) => ({
+                        productId: product.productId,
+                        quantityKg: product.quantityKg,
+                    })) ?? [],
                     originCountry: current.originCountry,
                     originRegion: current.originRegion,
-                    supplierId: current.supplierId,
                     destination: current.destination,
                     status: current.status,
                     expectedArrival: current.expectedArrival,
@@ -93,6 +100,9 @@ export function createShipmentService(pool: Pool) {
                 return shipment;
             });
         },
+
+        listProducts: (auth: AuthContext, organizationId: string) =>
+            withContext(pool, auth, (client) => repository.listProducts(client, organizationId)),
 
         remove(auth: AuthContext, request: AuditContext, organizationId: string, id: string) {
             return withContext(pool, auth, async (client) => {

@@ -19,7 +19,7 @@ const invitationSchema = z.object({
 const tokenSchema = z.object({ token: z.string().min(32).max(256) });
 const registrationSchema = tokenSchema.extend({
     legalName: z.string().trim().min(2).max(200),
-    supplierType: z.string().trim().max(100).default(""),
+    supplierType: z.enum(["C", "P", "D"]).default("P"),
     tradingName: z.string().trim().max(200).default(""),
     registrationNumber: z.string().trim().min(1).max(100),
     taxId: z.string().trim().max(100).default(""),

@@ -510,6 +510,7 @@
                 <th data-i18n="shipment.shipment">Sendung</th>
                 <th data-i18n="shipment.product">Produkt</th>
                 <th data-i18n="shipment.quantity">Menge</th>
+                <th>Levels</th>
                 <th data-i18n="shipment.origin">Herkunft</th>
                 <th data-i18n="prod.shipment.supplier">Lieferant</th>
                 <th data-i18n="prod.common.status">Status</th>
@@ -705,24 +706,27 @@
       <div class="form-grid">
         <label><span data-i18n="prod.shipment.reference">Referenz</span>
           <input name="reference" required maxlength="80"></label>
-        <label><span data-i18n="prod.shipment.product">Produkt</span>
-          <input name="product" maxlength="200"></label>
+        <label><span>Kunde</span>
+          <select name="customerId" id="shipment-customer" required></select></label>
+        <label><span data-i18n="prod.shipment.supplier">Lieferanten</span>
+          <select name="supplierIds" id="shipment-suppliers" multiple required></select></label>
         <label><span data-i18n="prod.shipment.hsCode">HS-Code</span>
           <input name="hsCode" maxlength="20" value="0901"></label>
-        <label><span data-i18n="prod.shipment.quantityKg">Menge (kg)</span>
-          <input name="quantityKg" type="number" min="0.001" step="0.001" required inputmode="decimal"></label>
         <label><span data-i18n="prod.shipment.originCountry">Herkunftsland</span>
           <input name="originCountry" maxlength="100"></label>
         <label><span data-i18n="prod.shipment.originRegion">Herkunftsregion</span>
           <input name="originRegion" maxlength="200"></label>
-        <label><span data-i18n="prod.shipment.supplier">Lieferant</span>
-          <select name="supplierId" id="shipment-supplier"></select></label>
         <label><span data-i18n="prod.shipment.destination">Zielort</span>
           <input name="destination" maxlength="200"></label>
         <label><span data-i18n="prod.common.status">Status</span>
           <select name="status" id="shipment-status"></select></label>
         <label><span data-i18n="prod.shipment.expectedArrival">Erwartete Ankunft</span>
           <input name="expectedArrival" type="date"></label>
+        <div class="form-wide">
+          <span data-i18n="prod.shipment.product">Produkte</span>
+          <div id="shipment-product-rows"></div>
+          <button type="button" class="secondary-button" id="shipment-add-product">+ Produkt</button>
+        </div>
         <label class="form-wide"><span data-i18n="prod.shipment.notes">Notizen</span>
           <textarea name="notes" rows="3" maxlength="4000"></textarea></label>
       </div>
@@ -733,6 +737,19 @@
         <button type="submit" class="primary-button" data-i18n="prod.common.save">Speichern</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog class="profile-dialog" id="shipment-partners-dialog" aria-labelledby="shipment-partners-title">
+    <div class="profile-dialog-header">
+      <div>
+        <p class="eyebrow">LEVELS</p>
+        <h2 id="shipment-partners-title">Partner</h2>
+      </div>
+      <button class="dialog-close" type="button" data-dialog-close data-i18n-aria-label="prod.common.dialogClose"
+        aria-label="Dialog schließen">×</button>
+    </div>
+    <ul class="plain-list" id="shipment-partners-body"></ul>
+    <button class="primary-button full" type="button" data-dialog-close data-i18n="prod.common.close">Schließen</button>
   </dialog>
 
   <dialog class="profile-dialog wide" id="farmer-dialog" aria-labelledby="farmer-dialog-title">

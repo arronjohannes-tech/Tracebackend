@@ -36,6 +36,9 @@ const configSchema = z.object({
   satelliteEndpoint: z.string().url().nullable().default(null),
   satelliteApiKey: z.string().max(2048).nullable().optional(),
   evidencePackEnabled: z.boolean(),
+  eudrV2Enabled: z.boolean().default(false),
+  eudrV2AssessmentsEnabled: z.boolean().default(false),
+  eudrV2UiEnabled: z.boolean().default(false),
   eu: z.object({
     mode: z.enum(["mock", "live"]),
     endpoint: z.string().url().nullable(),
@@ -97,6 +100,9 @@ function apiConfig(row: Record<string, unknown>) {
     satelliteEndpoint: row.satellite_endpoint,
     hasSatelliteApiKey: Boolean(row.satellite_api_key_ciphertext),
     evidencePackEnabled: row.evidence_pack_enabled,
+    eudrV2Enabled: row.eudr_v2_enabled ?? false,
+    eudrV2AssessmentsEnabled: row.eudr_v2_assessments_enabled ?? false,
+    eudrV2UiEnabled: row.eudr_v2_ui_enabled ?? false,
     eu: {
       mode: row.eu_mode,
       endpoint: row.eu_endpoint,
@@ -343,9 +349,11 @@ export async function registerAdminRoutes(
            organization_id, satellite_enabled, satellite_endpoint,
            satellite_api_key_ciphertext, evidence_pack_enabled, eu_mode, eu_endpoint,
            eu_timeout_ms, eu_username_ciphertext, eu_password_ciphertext,
-           eu_client_id_ciphertext, extra_config, satellite_comparison_enabled
+           eu_client_id_ciphertext, extra_config, satellite_comparison_enabled,
+           eudr_v2_enabled, eudr_v2_assessments_enabled, eudr_v2_ui_enabled
          ) VALUES (
-           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, COALESCE($17::boolean, false)
+           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, COALESCE($17::boolean, false),
+           $18, $19, $20
          )
          ON CONFLICT (organization_id) DO UPDATE SET
            satellite_enabled = EXCLUDED.satellite_enabled,
@@ -359,7 +367,10 @@ export async function registerAdminRoutes(
            eu_password_ciphertext = CASE WHEN $15 THEN EXCLUDED.eu_password_ciphertext ELSE organization_api_config.eu_password_ciphertext END,
            eu_client_id_ciphertext = CASE WHEN $16 THEN EXCLUDED.eu_client_id_ciphertext ELSE organization_api_config.eu_client_id_ciphertext END,
            extra_config = EXCLUDED.extra_config,
-           satellite_comparison_enabled = COALESCE($17::boolean, organization_api_config.satellite_comparison_enabled)
+           satellite_comparison_enabled = COALESCE($17::boolean, organization_api_config.satellite_comparison_enabled),
+           eudr_v2_enabled = EXCLUDED.eudr_v2_enabled,
+           eudr_v2_assessments_enabled = EXCLUDED.eudr_v2_assessments_enabled,
+           eudr_v2_ui_enabled = EXCLUDED.eudr_v2_ui_enabled
          RETURNING *`,
         [
           organizationId,
@@ -379,6 +390,9 @@ export async function registerAdminRoutes(
           password !== undefined,
           clientId !== undefined,
           body.satelliteComparisonEnabled ?? null,
+          body.eudrV2Enabled,
+          body.eudrV2AssessmentsEnabled,
+          body.eudrV2UiEnabled,
         ]);
       await writeAudit(client, request, auth, "api_config.update", "organization", organizationId, {
         organizationId,
@@ -386,6 +400,9 @@ export async function registerAdminRoutes(
         satelliteComparisonEnabled: body.satelliteComparisonEnabled,
         satelliteEndpoint: body.satelliteEndpoint,
         evidencePackEnabled: body.evidencePackEnabled,
+        eudrV2Enabled: body.eudrV2Enabled,
+        eudrV2AssessmentsEnabled: body.eudrV2AssessmentsEnabled,
+        eudrV2UiEnabled: body.eudrV2UiEnabled,
         euMode: body.eu.mode,
         euEndpoint: body.eu.endpoint,
         secretsChanged: {
