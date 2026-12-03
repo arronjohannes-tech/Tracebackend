@@ -53,6 +53,32 @@ const escapeHtml = (value) => String(value ?? "")
   .replaceAll("&", "&amp;").replaceAll("<", "&lt;")
   .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 
+function normalizePath(path) {
+  if (/^https?:\/\//i.test(path)) {
+    return new URL(path).pathname.replace(/^\/+/, "");
+  }
+  return String(path).replace(/^\/+/, "");
+}
+
+function normalizeBaseUrl(value) {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const parsed = new URL(value.trim(), window.location.origin);
+  return parsed.toString().replace(/\/+$/, "");
+}
+
+function resolveApiBaseUrl() {
+  const configuredBaseUrl = normalizeBaseUrl(window.TRACEBACKEND_API_BASE_URL)
+    ?? normalizeBaseUrl(document.querySelector("meta[name='tracebackend-api-base-url']")?.content);
+  return configuredBaseUrl ?? window.location.origin;
+}
+
+function buildApiUrl(path) {
+  const normalizedPath = normalizePath(path);
+  return new URL(normalizedPath, `${apiBaseUrl}/`).toString();
+}
+
+const apiBaseUrl = resolveApiBaseUrl();
+
 const state = {
   language: initialLanguage(),
   user: null,
@@ -201,7 +227,7 @@ function refreshSession() {
     const refreshToken = sessionStorage.getItem("refreshToken");
     if (!refreshToken) return false;
     try {
-      const response = await fetch("/api/v1/auth/refresh", {
+      const response = await fetch(buildApiUrl("/api/v1/auth/refresh"), {
         method: "POST",
         headers: {
           Accept: "application/json",
@@ -310,7 +336,7 @@ async function syncDeviceActivity() {
     if (now - lastActivityRequestAt < DEVICE_ACTIVITY_THROTTLE_MS) return;
     lastActivityRequestAt = now;
     try {
-      const response = await fetch("/api/v1/auth/activity", {
+      const response = await fetch(buildApiUrl("/api/v1/auth/activity"), {
         method: "POST",
         headers: {
           Accept: "application/json",
@@ -357,12 +383,12 @@ function checkDeviceSession() {
 async function api(path, {
   method = "GET", body, headers = {}, responseType = "json", organizationScoped = true,
 } = {}) {
-  const url = new URL(path, location.origin);
+  const url = new URL(path, apiBaseUrl);
   // Most system-admin requests are organization-scoped; global admin views opt out.
   if (organizationScoped && state.organizationId && state.user?.role === "system_admin") {
     url.searchParams.set("organizationId", state.organizationId);
   }
-  const send = () => fetch(url.pathname + url.search, {
+  const send = () => fetch(buildApiUrl(url.pathname + url.search), {
     method,
     headers: {
       Accept: "application/json",
@@ -2207,6 +2233,33 @@ function renderShipments() {
           <td>${statusBadge(shipment.status)}</td>
         </tr>`).join("")
     : emptyRow(6, "prod.shipment.empty");
+
+  const productsBody = $("#shipment-products-body");
+  if (productsBody) {
+    productsBody.innerHTML = state.products.length
+      ? state.products.map((product) => `
+          <tr>
+            <td><strong>${escapeHtml(productName(product))}</strong></td>
+            <td>${escapeHtml(labelFor("prod.product.type", product.type))}</td>
+            <td>${escapeHtml(product.legalRequirement ? "Yes" : "No")}</td>
+            <td>${product.weight == null ? "—" : `${formatNumber(product.weight)} kg`}</td>
+            <td>${product.volume == null ? "—" : formatNumber(product.volume)}</td>
+          </tr>`).join("")
+      : emptyRow(5, "prod.shipment.empty");
+  }
+  const invoiceSummary = $("#shipment-invoice-summary");
+  if (invoiceSummary) {
+    if (!state.shipments.length) {
+      invoiceSummary.textContent = t("prod.shipment.invoiceEmpty");
+      return;
+    }
+    const shipmentCount = state.shipments.length;
+    const quantityTotal = state.shipments.reduce((sum, shipment) => sum + totalQuantity(shipment), 0);
+    invoiceSummary.textContent = t("prod.shipment.invoiceSummary", {
+      n: formatNumber(shipmentCount, 0),
+      total: formatNumber(quantityTotal, 2),
+    });
+  }
 }
 
 function renderRisk() {
@@ -2979,7 +3032,7 @@ async function logout() {
   let serverLogoutFailed = false;
   if (refreshToken) {
     try {
-      const response = await fetch("/api/v1/auth/logout", {
+      const response = await fetch(buildApiUrl("/api/v1/auth/logout"), {
         method: "POST",
         headers: {
           Accept: "application/json",
@@ -3228,8 +3281,20 @@ layoutToggle.addEventListener("click", () =>
 
 $$(".nav-link, .brand").forEach((link) => {
   link.addEventListener("click", (event) => {
-    event.preventDefault();
-    goTo(link.dataset.view ?? "overview");
+    if (link.classList.contains("brand")) {
+      event.preventDefault();
+      goTo("overview");
+      return;
+    }
+    if (link.dataset.goto) {
+      event.preventDefault();
+      goTo(link.dataset.goto, link.dataset.scroll);
+      return;
+    }
+    if (link.dataset.view) {
+      event.preventDefault();
+      goTo(link.dataset.view);
+    }
   });
 });
 
@@ -3245,7 +3310,7 @@ $("#tracehub-login-form").addEventListener("submit", async (event) => {
   const slug = String(form.get("organizationSlug") ?? "").trim();
   setAuthMessage(t("prod.login.authenticating"));
   try {
-    const response = await fetch("/api/v1/auth/login", {
+    const response = await fetch(buildApiUrl("/api/v1/auth/login"), {
       method: "POST",
       headers: {
         Accept: "application/json",

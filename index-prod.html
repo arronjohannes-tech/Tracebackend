@@ -46,27 +46,46 @@
         <a class="nav-link active" href="#overview" data-view="overview">
           <span>01</span><span data-i18n="nav.overview">Überblick</span>
         </a>
-        <a class="nav-link" href="#suppliers" data-view="suppliers">
-          <span>02</span><span data-i18n="nav.suppliers">Lieferanten</span>
-        </a>
-        <a class="nav-link" href="#farmers" data-view="farmers">
-          <span>03</span><span data-i18n="nav.farmers">Farmer</span>
-        </a>
-        <a class="nav-link" href="#plots" data-view="plots">
-          <span>04</span><span data-i18n="nav.plots">Parzellen</span>
-        </a>
-        <a class="nav-link" href="#shipments" data-view="shipments">
-          <span>05</span><span data-i18n="nav.shipments">Sendungen</span>
-        </a>
-        <a class="nav-link" href="#risk" data-view="risk">
-          <span>06</span><span data-i18n="nav.risk">Risiko & Evidenz</span>
-        </a>
-        <a class="nav-link" href="#dds" data-view="dds">
-          <span>07</span><span data-i18n="nav.dds">DDS</span>
-        </a>
-        <a class="nav-link" href="#guide" data-view="guide">
-          <span>08</span><span data-i18n="nav.guide">Anleitung</span>
-        </a>
+        <div class="nav-group">
+          <p class="nav-group-title" data-i18n="nav.group.masterData">Stammdaten</p>
+          <a class="nav-link" href="#shipments" data-goto="shipments" data-scroll="#shipment-products-anchor">
+            <span>02</span><span data-i18n="nav.products">Produkte</span>
+          </a>
+          <a class="nav-link" href="#suppliers" data-view="suppliers">
+            <span>03</span><span data-i18n="nav.suppliers">Lieferanten</span>
+          </a>
+          <a class="nav-link" href="#farmers" data-view="farmers">
+            <span>04</span><span data-i18n="nav.farmers">Farmer</span>
+          </a>
+        </div>
+        <div class="nav-group">
+          <p class="nav-group-title" data-i18n="nav.group.organization">Organisation</p>
+          <div id="org-nav-dynamic"></div>
+          <button class="nav-link nav-link-button" type="button" data-account-action="profile" data-goto="overview">
+            <span>07</span><span data-i18n="nav.profile">Profil</span>
+          </button>
+        </div>
+        <div class="nav-group">
+          <p class="nav-group-title" data-i18n="nav.group.operation">Operation</p>
+          <a class="nav-link" href="#shipments" data-view="shipments">
+            <span>08</span><span data-i18n="nav.sales">Verkauf</span>
+          </a>
+          <a class="nav-link" href="#shipments" data-goto="shipments" data-scroll="#shipment-invoice-anchor">
+            <span>09</span><span data-i18n="nav.invoice">Invoice</span>
+          </a>
+          <a class="nav-link" href="#plots" data-view="plots">
+            <span>10</span><span data-i18n="nav.plots">Parzellen</span>
+          </a>
+          <a class="nav-link" href="#risk" data-view="risk">
+            <span>11</span><span data-i18n="nav.risk">Risiko & Evidenz</span>
+          </a>
+          <a class="nav-link" href="#dds" data-view="dds">
+            <span>12</span><span data-i18n="nav.dds">DDS</span>
+          </a>
+          <a class="nav-link" href="#guide" data-view="guide">
+            <span>13</span><span data-i18n="nav.guide">Anleitung</span>
+          </a>
+        </div>
       </nav>
 
       <button class="sidebar-note org-label" id="org-label" type="button" aria-haspopup="dialog">
@@ -519,6 +538,35 @@
             <tbody id="shipments-body"></tbody>
           </table>
         </div>
+        <article class="panel table-panel" id="shipment-products-anchor">
+          <div class="panel-header table-heading">
+            <div>
+              <p class="eyebrow" data-i18n="prod.shipment.productsEyebrow">PRODUKTKATALOG</p>
+              <h3 data-i18n="prod.shipment.productsTitle">Produkte</h3>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="shipment.product">Produkt</th>
+                <th data-i18n="prod.common.type">Typ</th>
+                <th data-i18n="prod.product.legalRequirement">Legal Requirement</th>
+                <th data-i18n="shipment.quantity">Gewicht</th>
+                <th data-i18n="prod.product.volume">Volumen</th>
+              </tr>
+            </thead>
+            <tbody id="shipment-products-body"></tbody>
+          </table>
+        </article>
+        <article class="panel table-panel" id="shipment-invoice-anchor">
+          <div class="panel-header table-heading">
+            <div>
+              <p class="eyebrow" data-i18n="prod.shipment.invoiceEyebrow">INVOICE</p>
+              <h3 data-i18n="prod.shipment.invoiceTitle">Invoice Vorbereitung</h3>
+            </div>
+          </div>
+          <p id="shipment-invoice-summary" data-i18n="prod.shipment.invoiceEmpty">Keine Sendungen verfügbar.</p>
+        </article>
       </section>
 
       <section class="view" id="risk" data-title-key="title.risk">

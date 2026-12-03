@@ -99,6 +99,20 @@ nav {
   margin-top: 56px;
 }
 
+.nav-group {
+  display: grid;
+  gap: 6px;
+}
+
+.nav-group-title {
+  margin: 10px 0 0;
+  color: #74867d;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .nav-link {
   display: flex;
   align-items: center;
@@ -108,6 +122,15 @@ nav {
   color: #bfcbc5;
   text-decoration: none;
   transition: 160ms ease;
+}
+
+.nav-link-button {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
 }
 
 .nav-link span {
@@ -1368,6 +1391,10 @@ body::before {
 nav {
   gap: 8px;
   margin-top: 58px;
+}
+
+.nav-group-title {
+  color: #637f8a;
 }
 
 .nav-link {
@@ -3450,6 +3477,11 @@ html[data-layout="classic"] .sidebar-note small {
 html[data-layout="command"] .nav-link,
 html[data-layout="classic"] .nav-link {
   color: #516b78;
+}
+
+html[data-layout="command"] .nav-group-title,
+html[data-layout="classic"] .nav-group-title {
+  color: #8297a0;
 }
 
 html[data-layout="command"] .nav-link span,

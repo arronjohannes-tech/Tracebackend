@@ -20,9 +20,9 @@ export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRea
   let matrix = null;
   let editing = null;
   const title = (section) => t(`prod.access.section.${section}`);
-  const nav = document.querySelector("aside nav");
+  const nav = document.querySelector("#org-nav-dynamic") || document.querySelector("aside nav");
   nav.insertAdjacentHTML("beforeend", ["users", "roles"].map((section, index) =>
-    `<a class="nav-link" href="#${section}" data-view="${section}"><span>${String(index + 9).padStart(2, "0")}</span><span data-i18n="prod.access.section.${section}"></span></a>`).join(""));
+    `<a class="nav-link" href="#${section}" data-view="${section}"><span>${String(index + 5).padStart(2, "0")}</span><span data-i18n="prod.access.section.${section}"></span></a>`).join(""));
   document.querySelector("main").insertAdjacentHTML("beforeend", `
     <section class="view" id="users" data-title-key="prod.access.section.users">
       <div class="panel"><div class="panel-heading"><h2 data-i18n="prod.access.section.users"></h2>
