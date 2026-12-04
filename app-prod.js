@@ -554,16 +554,23 @@ async function reloadData() {
     if (error.status === 401) throw error;
     return null;
   });
+  const optionalIfMissing = (path) => api(path).catch((error) => {
+    if (error.status === 401) throw error;
+    if (error.status === 404) return null;
+    throw error;
+  });
   let plots;
   let corrections;
-  [state.dashboard, state.shipments, state.organization, state.products, plots, corrections] = await Promise.all([
+  let products;
+  [state.dashboard, state.shipments, state.organization, products, plots, corrections] = await Promise.all([
     api("/api/v1/dashboard"),
     canRead("shipments") ? api("/api/v1/shipments") : [],
     api("/api/v1/organization"),
-    canRead("shipments") ? api("/api/v1/products") : [],
+    canRead("shipments") ? optionalIfMissing("/api/v1/products") : [],
     canRead("plots") ? optional("/api/v1/plots") : [],
     canRead("plots") ? optional("/api/v1/plot-corrections") : [],
   ]);
+  state.products = products ?? [];
   state.plotsFailed = plots === null || corrections === null;
   state.plots = plots ?? [];
   state.corrections = corrections ?? [];
