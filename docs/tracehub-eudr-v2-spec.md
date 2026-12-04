@@ -221,6 +221,13 @@ Die bestehende Trennung zwischen visueller Kartenfunktion und formaler EUDR-Bewe
 - neues Service-Modul `backend/src/services/eudr-assessment-service.ts`
 - neues Repository `backend/src/repositories/eudr-assessment-repository.ts`
 - EO-Preflight-Extension-Point im Service (`EudrAssessmentEngine`) mit Default-Provider `integration_pending`
+- aktive Controller-Integration nutzt `createCopernicusAssessmentEngine()`:
+  - runtime/config fehlt → `phase: eo_not_configured`
+  - alle referenzierten Plots mit abgeschlossenem Satellite-Run → `phase: eo_ready`
+  - Teilabdeckung/Fehler → `phase: eo_partial` bzw. `eo_partial_with_failures`
+  - Preflight-Metriken pro Plot werden additiv in `eudr_assessment_plots.result.preflight` persistiert
+  - initiale Plot-Risikoableitung (additiv): geofence/EO-Failures → `high`, fehlende EO-Signale → `medium`, completed EO + valid geofence → `low`
+  - gewichtete Faktoren werden pro Plot in `eudr_risk_factors` persistiert (`geofence_integrity`, `eo_status_quality`, `eo_runtime_configuration`), plus `weightedRiskScore` im Plot-Result
 
 ## Phase B – API + Workflow (1–2 Wochen)
 

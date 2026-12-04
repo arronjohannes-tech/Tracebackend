@@ -43,7 +43,7 @@ type AssessmentRecord = {
   updated_at: Date;
 };
 
-function createEudrPool(featureEnabled: boolean) {
+function createEudrPool(featureEnabled: boolean, runtimeConfigured = true) {
   const empty = { rows: [], rowCount: 0 } as unknown as QueryResult;
   const assessmentsByKey = new Map<string, AssessmentRecord>();
   const assessmentsById = new Map<string, AssessmentRecord>();
@@ -74,6 +74,13 @@ function createEudrPool(featureEnabled: boolean) {
     metadata: Record<string, unknown>;
     created_at: Date;
   }>>();
+  const riskFactorsByAssessment = new Map<string, Array<{
+    plot_id: string;
+    factor_code: string;
+    factor_weight: number;
+    factor_value: number;
+    details: Record<string, unknown>;
+  }>>();
   let assessmentCounter = 0;
   let evidenceCounter = 0;
 
@@ -101,6 +108,22 @@ function createEudrPool(featureEnabled: boolean) {
         const row = assessmentsByKey.get(key);
         return { rows: row ? [row] : [], rowCount: row ? 1 : 0 } as QueryResult;
       }
+      if (text.includes("SELECT count(*)::int AS count FROM plots")) {
+        const plotIds = values[1] as unknown[];
+        return { rows: [{ count: plotIds.length }], rowCount: 1 } as QueryResult;
+      }
+      if (text.includes("FROM organization_api_config api")) {
+        return {
+          rows: [{
+            satellite_enabled: runtimeConfigured,
+            copernicus_enabled: runtimeConfigured,
+            has_client_id: runtimeConfigured,
+            has_client_secret: runtimeConfigured,
+            settings: { profile: "test" },
+          }],
+          rowCount: 1,
+        } as QueryResult;
+      }
       if (text.includes("FROM organization_api_config")) {
         return {
           rows: [{
@@ -110,9 +133,16 @@ function createEudrPool(featureEnabled: boolean) {
           rowCount: 1,
         } as QueryResult;
       }
-      if (text.includes("SELECT count(*)::int AS count FROM plots")) {
-        const plotIds = values[1] as unknown[];
-        return { rows: [{ count: plotIds.length }], rowCount: 1 } as QueryResult;
+      if (text.includes("FROM plots p") && text.includes("LEFT JOIN LATERAL")) {
+        const plotIds = values[1] as string[];
+        const rows = plotIds.map((plotId) => ({
+          plot_id: plotId,
+          geofence_status: "approved",
+          local_geofence_result: "inside",
+          eo_status: runtimeConfigured ? "completed" : null,
+          eo_phase: runtimeConfigured ? "completed" : null,
+        }));
+        return { rows, rowCount: rows.length } as QueryResult;
       }
       if (text.includes("INSERT INTO eudr_assessments")) {
         assessmentCounter += 1;
@@ -156,6 +186,65 @@ function createEudrPool(featureEnabled: boolean) {
         plotsByAssessment.set(assessmentId, rows);
         return empty;
       }
+      if (text.includes("UPDATE eudr_assessment_plots ap") && text.includes("unnest($3::uuid[])")) {
+        const assessmentId = String(values[0]);
+        const plotIds = values[2] as string[];
+        const risks = values[3] as Array<string | null>;
+        const results = (values[4] as string[]).map((value) => JSON.parse(value) as Record<string, unknown>);
+        const existing = plotsByAssessment.get(assessmentId) ?? [];
+        const mapped = new Map(
+          plotIds.map((plotId, index) => [plotId, { risk: risks[index] ?? null, result: results[index] ?? {} }]),
+        );
+        for (const row of existing) {
+          const next = mapped.get(row.plot_id);
+          if (next) {
+            row.risk = next.risk;
+            row.result = { ...(row.result ?? {}), ...next.result };
+          }
+        }
+        return empty;
+      }
+      if (text.includes("DELETE FROM eudr_risk_factors")) {
+        const assessmentId = String(values[1]);
+        const plotIds = values[2] as string[];
+        const existing = riskFactorsByAssessment.get(assessmentId) ?? [];
+        riskFactorsByAssessment.set(
+          assessmentId,
+          existing.filter((row) => !plotIds.includes(row.plot_id)),
+        );
+        return empty;
+      }
+      if (text.includes("INSERT INTO eudr_risk_factors") && text.includes("jsonb_to_recordset")) {
+        const assessmentId = String(values[1]);
+        const payload = JSON.parse(String(values[2])) as Array<{
+          plot_id: string;
+          factor_code: string;
+          factor_weight: number;
+          factor_value: number;
+          details: Record<string, unknown>;
+        }>;
+        const current = riskFactorsByAssessment.get(assessmentId) ?? [];
+        current.push(...payload);
+        riskFactorsByAssessment.set(assessmentId, current);
+        return empty;
+      }
+      if (text.includes("UPDATE eudr_assessments a") && text.includes("bool_or(ap.risk = 'high')")) {
+        const assessmentId = String(values[1]);
+        const assessment = assessmentsById.get(assessmentId);
+        const plotRows = plotsByAssessment.get(assessmentId) ?? [];
+        const risks = plotRows.map((row) => row.risk);
+        const hasHigh = risks.includes("high");
+        const hasMedium = risks.includes("medium");
+        const hasLow = risks.includes("low");
+        if (assessment) {
+          assessment.risk = hasHigh ? "high" : hasMedium ? "medium" : hasLow ? "low" : null;
+          assessmentsById.set(assessmentId, assessment);
+          for (const [key, row] of assessmentsByKey.entries()) {
+            if (row.id === assessmentId) assessmentsByKey.set(key, assessment);
+          }
+        }
+        return empty;
+      }
       if (text.includes("INSERT INTO audit_logs")) return empty;
       if (text.includes("FROM eudr_assessments") && text.includes("id = $2")) {
         const row = assessmentsById.get(String(values[1]));
@@ -192,6 +281,9 @@ function createEudrPool(featureEnabled: boolean) {
         created_at: new Date("2026-03-01T12:00:00.000Z"),
       });
       evidenceByAssessment.set(assessmentId, current);
+    },
+    riskFactors(assessmentId: string) {
+      return riskFactorsByAssessment.get(assessmentId) ?? [];
     },
   };
 }
@@ -251,6 +343,8 @@ test("EUDR v2 run is idempotent and rejects key reuse with a different payload",
     });
     assert.equal(repeated.statusCode, 200);
     assert.deepEqual(repeated.json().data, first.json().data);
+    assert.equal(first.json().data.phase, "eo_ready");
+    assert.equal(first.json().data.risk, "low");
 
     const conflict = await app.inject({
       method: "POST",
@@ -260,6 +354,33 @@ test("EUDR v2 run is idempotent and rejects key reuse with a different payload",
     });
     assert.equal(conflict.statusCode, 409);
     assert.equal(conflict.json().error.code, "IDEMPOTENCY_KEY_REUSED");
+  } finally {
+    await app.close();
+  }
+});
+
+test("EUDR v2 run marks assessments as eo_not_configured when Copernicus runtime is incomplete", async () => {
+  const fake = createEudrPool(true, false);
+  const app = await buildApp(config, fake.pool);
+  const accessToken = await signAccessToken(config, {
+    userId,
+    organizationId,
+    role: "org_admin",
+    tokenVersion: 0,
+  });
+  try {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/eudr/assessments/run",
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        "idempotency-key": "eudr-runtime-missing-key",
+      },
+      payload: { plotIds: [plotA] },
+    });
+    assert.equal(response.statusCode, 201);
+    assert.equal(response.json().data.phase, "eo_not_configured");
+    assert.equal(response.json().data.risk, "medium");
   } finally {
     await app.close();
   }
@@ -298,6 +419,16 @@ test("EUDR v2 assessment and evidence endpoints return persisted records", async
     assert.equal(assessment.json().data.ruleVersion, "eudr-v2.1.0");
     assert.equal(assessment.json().data.plots.length, 1);
     assert.equal(assessment.json().data.plots[0].plotId, plotA);
+    assert.equal(assessment.json().data.plots[0].risk, "low");
+    assert.equal(assessment.json().data.plots[0].result.preflight.eoStatus, "completed");
+    assert.equal(assessment.json().data.plots[0].result.preflight.geofenceStatus, "approved");
+    assert.equal(typeof assessment.json().data.plots[0].result.preflight.weightedRiskScore, "number");
+    const factors = fake.riskFactors(assessmentId);
+    assert.equal(factors.length, 3);
+    assert.deepEqual(
+      factors.map((row) => row.factor_code).sort(),
+      ["eo_runtime_configuration", "eo_status_quality", "geofence_integrity"],
+    );
 
     const evidence = await app.inject({
       method: "GET",

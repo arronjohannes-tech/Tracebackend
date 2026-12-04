@@ -4,7 +4,11 @@ import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import { AppError } from "../errors.js";
 import { authOf, parse, sendData, uuidSchema } from "../http.js";
-import { createEudrAssessmentService, runAssessmentSchema } from "../services/eudr-assessment-service.js";
+import {
+  createCopernicusAssessmentEngine,
+  createEudrAssessmentService,
+  runAssessmentSchema,
+} from "../services/eudr-assessment-service.js";
 
 function requireIdempotencyKey(request: FastifyRequest): string {
   const key = request.headers["idempotency-key"];
@@ -21,7 +25,7 @@ export async function registerEudrAssessmentRoutes(
   authenticate: (request: FastifyRequest) => Promise<void>,
 ): Promise<void> {
   const protectedRoute = { preHandler: authenticate };
-  const service = createEudrAssessmentService(pool);
+  const service = createEudrAssessmentService(pool, createCopernicusAssessmentEngine());
 
   app.post("/api/v1/eudr/assessments/run", protectedRoute, async (request, reply) => {
     const body = parse(runAssessmentSchema, request.body);

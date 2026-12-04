@@ -1,6 +1,14 @@
 import type { PoolClient } from "pg";
 import { queryMany, queryOne } from "../db.js";
 
+type RiskFactorRowInput = {
+  plotId: string;
+  factorCode: string;
+  factorWeight: number;
+  factorValue: number;
+  details: Record<string, unknown>;
+};
+
 type AssessmentRow = {
   id: string;
   organization_id: string;
@@ -94,6 +102,108 @@ export function insertAssessmentPlots(
   );
 }
 
+export function updateAssessmentPlotResults(
+  client: PoolClient,
+  organizationId: string,
+  assessmentId: string,
+  plotIds: readonly string[],
+  risks: readonly (string | null)[],
+  results: readonly Record<string, unknown>[],
+) {
+  if (!plotIds.length) return Promise.resolve();
+  return client.query(
+    `UPDATE eudr_assessment_plots ap
+        SET risk = updates.risk,
+            result = COALESCE(ap.result, '{}'::jsonb) || updates.result
+       FROM (
+         SELECT unnest($3::uuid[]) AS plot_id,
+                unnest($4::text[]) AS risk,
+                unnest($5::jsonb[]) AS result
+       ) updates
+      WHERE ap.assessment_id = $1
+        AND ap.organization_id = $2
+        AND ap.plot_id = updates.plot_id`,
+    [assessmentId, organizationId, plotIds, risks, results.map((value) => JSON.stringify(value))],
+  );
+}
+
+export function updateAssessmentRiskFromPlots(
+  client: PoolClient,
+  organizationId: string,
+  assessmentId: string,
+) {
+  return client.query(
+    `UPDATE eudr_assessments a
+        SET risk = agg.risk
+       FROM (
+         SELECT
+           CASE
+             WHEN bool_or(ap.risk = 'high') THEN 'high'
+             WHEN bool_or(ap.risk = 'medium') THEN 'medium'
+             WHEN bool_or(ap.risk = 'low') THEN 'low'
+             ELSE NULL
+           END AS risk
+         FROM eudr_assessment_plots ap
+         WHERE ap.organization_id = $1
+           AND ap.assessment_id = $2
+       ) agg
+      WHERE a.organization_id = $1
+        AND a.id = $2`,
+    [organizationId, assessmentId],
+  );
+}
+
+export async function replaceAssessmentRiskFactorsForPlots(
+  client: PoolClient,
+  organizationId: string,
+  assessmentId: string,
+  plotIds: readonly string[],
+  factors: readonly RiskFactorRowInput[],
+) {
+  if (!plotIds.length || !factors.length) return;
+  await client.query(
+    `DELETE FROM eudr_risk_factors
+      WHERE organization_id = $1
+        AND assessment_id = $2
+        AND plot_id = ANY($3::uuid[])`,
+    [organizationId, assessmentId, plotIds],
+  );
+
+  await client.query(
+    `INSERT INTO eudr_risk_factors(
+       organization_id, assessment_id, plot_id, factor_code, factor_weight, factor_value, details
+     )
+     SELECT
+       $1,
+       $2,
+       r.plot_id::uuid,
+       r.factor_code,
+       r.factor_weight::numeric,
+       r.factor_value::numeric,
+       r.details
+     FROM jsonb_to_recordset($3::jsonb) AS r(
+       plot_id text,
+       factor_code text,
+       factor_weight numeric,
+       factor_value numeric,
+       details jsonb
+     )`,
+    [
+      organizationId,
+      assessmentId,
+      JSON.stringify(
+        factors.map((factor) => ({
+          plot_id: factor.plotId,
+          factor_code: factor.factorCode,
+          factor_weight: factor.factorWeight,
+          factor_value: factor.factorValue,
+          details: factor.details,
+        })),
+      ),
+    ],
+  );
+}
+
 export function getAssessmentById(client: PoolClient, organizationId: string, assessmentId: string) {
   return queryOne<AssessmentRow>(
     client,
@@ -151,6 +261,61 @@ export function listAssessmentEvidence(client: PoolClient, organizationId: strin
       WHERE organization_id = $1 AND assessment_id = $2
       ORDER BY created_at DESC`,
     [organizationId, assessmentId],
+  );
+}
+
+export function selectEoRuntimeConfig(client: PoolClient, organizationId: string) {
+  return queryOne<{
+    satellite_enabled: boolean;
+    copernicus_enabled: boolean | null;
+    has_client_id: boolean | null;
+    has_client_secret: boolean | null;
+    settings: Record<string, unknown> | null;
+  }>(
+    client,
+    `SELECT
+       api.satellite_enabled,
+       cfg.enabled AS copernicus_enabled,
+       (cfg.client_id_ciphertext IS NOT NULL) AS has_client_id,
+       (cfg.client_secret_ciphertext IS NOT NULL) AS has_client_secret,
+       cfg.settings
+     FROM organization_api_config api
+     LEFT JOIN organization_copernicus_process_config cfg ON cfg.organization_id = api.organization_id
+     WHERE api.organization_id = $1`,
+    [organizationId],
+  );
+}
+
+export function listPlotEoStatus(client: PoolClient, organizationId: string, plotIds: readonly string[]) {
+  return queryMany<{
+    plot_id: string;
+    geofence_status: string;
+    local_geofence_result: string;
+    eo_status: string | null;
+    eo_phase: string | null;
+  }>(
+    client,
+    `SELECT
+       p.id AS plot_id,
+       p.geofence_status,
+       p.local_geofence_result,
+       eo.status AS eo_status,
+       eo.phase AS eo_phase
+     FROM plots p
+     LEFT JOIN LATERAL (
+       SELECT r.status, r.phase
+       FROM operational_requests r
+       WHERE r.organization_id = p.organization_id
+         AND r.kind = 'satellite'
+         AND (
+           r.subject_id = p.id::text OR
+           r.metadata->'results' @> jsonb_build_array(jsonb_build_object('plotId', p.id::text))
+         )
+       ORDER BY r.updated_at DESC
+       LIMIT 1
+     ) eo ON true
+     WHERE p.organization_id = $1 AND p.id = ANY($2::uuid[])`,
+    [organizationId, plotIds],
   );
 }
 
