@@ -208,7 +208,8 @@ export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRea
     $("#role-matrix").innerHTML = `<table><thead><tr><th>${esc(t("prod.profile.role"))}</th>
       ${sections.map((section) => `<th>${esc(title(section))}</th>`).join("")}</tr></thead><tbody>
       ${matrix.roles.map((role) => `<tr><th>${esc(labelFor("prod.role", role))}</th>${sections.map((section) => {
-        const row = matrix.permissions.find((entry) => entry.role === role && entry.section === section);
+        const row = matrix.permissions.find((entry) => entry.role === role && entry.section === section)
+          ?? { role, section, read: false, write: false, locked: role === "system_admin" || ["users", "roles"].includes(section) };
         const disabled = row.locked || !canEdit("roles");
         return `<td>${["read", "write"].map((action) => `<label class="access-check">
           <input type="checkbox" data-role="${role}" data-section="${section}" data-permission="${action}"
@@ -303,7 +304,7 @@ export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRea
     const input = event.target.closest("[data-permission]");
     if (!input || !canEdit("roles")) return;
     const row = matrix.permissions.find((entry) => entry.role === input.dataset.role && entry.section === input.dataset.section);
-    if (row.locked) return;
+    if (!row || row.locked) return;
     row[input.dataset.permission] = input.checked;
     if (input.dataset.permission === "write" && input.checked) row.read = true;
     if (input.dataset.permission === "read" && !input.checked) row.write = false;
