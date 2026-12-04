@@ -15,15 +15,112 @@ export function selectUserRoles(selected, changedRole, checked) {
 }
 
 export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRead, canEdit, currentUser, refresh, reauthenticate }) {
-  const sections = ["overview", "suppliers", "farmers", "plots", "shipments", "risk", "dds", "guide", "users", "roles"];
+  const sections = [
+    "overview",
+    "suppliers",
+    "farmers",
+    "plots",
+    "shipments",
+    "risk",
+    "dds",
+    "guide",
+    "partner-groups",
+    "product-groups",
+    "users",
+    "roles",
+    "user-groups",
+    "user-business",
+  ];
   let users = [];
   let matrix = null;
   let editing = null;
-  const title = (section) => t(`prod.access.section.${section}`);
-  const nav = document.querySelector("#org-nav-dynamic") || document.querySelector("aside nav");
-  nav.insertAdjacentHTML("beforeend", ["users", "roles"].map((section, index) =>
-    `<a class="nav-link" href="#${section}" data-view="${section}"><span>${String(index + 5).padStart(2, "0")}</span><span data-i18n="prod.access.section.${section}"></span></a>`).join(""));
+  const sectionTitleKey = {
+    overview: "prod.access.section.overview",
+    suppliers: "prod.access.section.suppliers",
+    farmers: "prod.access.section.farmers",
+    plots: "prod.access.section.plots",
+    shipments: "prod.access.section.shipments",
+    risk: "prod.access.section.risk",
+    dds: "prod.access.section.dds",
+    guide: "prod.access.section.guide",
+    users: "prod.access.section.users",
+    roles: "prod.access.section.roles",
+    "partner-groups": "prod.access.section.partnerGroups",
+    "product-groups": "prod.access.section.productGroups",
+    "user-groups": "prod.access.section.userGroups",
+    "user-business": "prod.access.section.userBusiness",
+  };
+  const title = (section) => t(sectionTitleKey[section] ?? `prod.access.section.${section}`);
+  const orgNav = document.querySelector("#org-nav-dynamic") || document.querySelector("aside nav");
+  if (!document.querySelector("#org-usermanagement-nav")) {
+    orgNav.insertAdjacentHTML("beforeend", `
+      <div class="nav-subfolder nav-folder" data-nav-folder id="org-usermanagement-nav">
+        <button class="nav-group-title nav-subfolder-toggle nav-folder-toggle" type="button" aria-expanded="false">
+          <span data-i18n="prod.access.section.userManagement"></span>
+          <span class="nav-folder-caret" aria-hidden="true">▸</span>
+        </button>
+        <div class="nav-folder-content" hidden>
+          <div class="nav-subfolder nav-folder" data-nav-folder>
+            <button class="nav-group-title nav-subfolder-toggle nav-folder-toggle" type="button" aria-expanded="false">
+              <span data-i18n="prod.access.section.userTechnical"></span>
+              <span class="nav-folder-caret" aria-hidden="true">▸</span>
+            </button>
+            <div class="nav-folder-content" hidden>
+              <a class="nav-link" href="#users" data-view="users"><span>05</span><span data-i18n="prod.access.section.users"></span></a>
+              <a class="nav-link" href="#roles" data-view="roles"><span>06</span><span data-i18n="prod.access.section.roles"></span></a>
+            </div>
+          </div>
+          <div class="nav-subfolder nav-folder" data-nav-folder>
+            <button class="nav-group-title nav-subfolder-toggle nav-folder-toggle" type="button" aria-expanded="false">
+              <span data-i18n="prod.access.section.userBusiness"></span>
+              <span class="nav-folder-caret" aria-hidden="true">▸</span>
+            </button>
+            <div class="nav-folder-content" hidden>
+              <a class="nav-link" href="#user-business" data-view="user-business"><span>07</span><span data-i18n="prod.access.section.userBusiness"></span></a>
+              <a class="nav-link" href="#user-groups" data-view="user-groups"><span>08</span><span data-i18n="prod.access.section.userGroups"></span></a>
+            </div>
+          </div>
+        </div>
+      </div>`);
+  }
+  const suppliersLink = document.querySelector('[data-view="suppliers"]');
+  const masterDataContent = suppliersLink?.closest(".nav-folder-content");
+  if (masterDataContent && !masterDataContent.querySelector("#masterdata-groups-nav")) {
+    masterDataContent.insertAdjacentHTML("beforeend", `
+      <div class="nav-subfolder nav-folder" data-nav-folder id="masterdata-groups-nav">
+        <button class="nav-group-title nav-subfolder-toggle nav-folder-toggle" type="button" aria-expanded="false">
+          <span data-i18n="prod.access.section.groupManagement"></span>
+          <span class="nav-folder-caret" aria-hidden="true">▸</span>
+        </button>
+        <div class="nav-folder-content" hidden>
+          <a class="nav-link" href="#partner-groups" data-view="partner-groups">
+            <span>09</span><span data-i18n="prod.access.section.partnerGroups"></span>
+          </a>
+          <a class="nav-link" href="#product-groups" data-view="product-groups">
+            <span>10</span><span data-i18n="prod.access.section.productGroups"></span>
+          </a>
+        </div>
+      </div>`);
+  }
   document.querySelector("main").insertAdjacentHTML("beforeend", `
+    <section class="view" id="partner-groups" data-title-key="prod.access.section.partnerGroups">
+      <div class="panel">
+        <div class="panel-heading">
+          <h2 data-i18n="prod.access.section.partnerGroups"></h2>
+        </div>
+        <p data-i18n="prod.access.groupingInfo"></p>
+        <p data-i18n="prod.access.groupingPending"></p>
+      </div>
+    </section>
+    <section class="view" id="product-groups" data-title-key="prod.access.section.productGroups">
+      <div class="panel">
+        <div class="panel-heading">
+          <h2 data-i18n="prod.access.section.productGroups"></h2>
+        </div>
+        <p data-i18n="prod.access.groupingInfo"></p>
+        <p data-i18n="prod.access.groupingPending"></p>
+      </div>
+    </section>
     <section class="view" id="users" data-title-key="prod.access.section.users">
       <div class="panel"><div class="panel-heading"><h2 data-i18n="prod.access.section.users"></h2>
         <button type="button" class="primary-button" id="user-create" data-i18n="prod.access.create"></button></div>
@@ -42,6 +139,27 @@ export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRea
           <p id="roles-status" role="status" aria-live="polite"></p>
           <button type="submit" class="primary-button" data-i18n="prod.common.save"></button></form></div>
     </section>
+    <section class="view" id="user-groups" data-title-key="prod.access.section.userGroups">
+      <div class="panel">
+        <div class="panel-heading">
+          <h2 data-i18n="prod.access.section.userGroups"></h2>
+        </div>
+        <p data-i18n="prod.access.groupingInfo"></p>
+        <p data-i18n="prod.access.groupingPending"></p>
+      </div>
+    </section>
+    <section class="view" id="user-business" data-title-key="prod.access.section.userBusiness">
+      <div class="panel">
+        <div class="panel-heading"><h2 data-i18n="prod.access.section.userBusiness"></h2></div>
+        <p data-i18n="prod.access.userBusinessInfo"></p>
+        <div class="table-wrap"><table><thead><tr>
+          <th data-i18n="prod.profile.name"></th>
+          <th data-i18n="prod.profile.email"></th>
+          <th data-i18n="prod.access.assignedRoles"></th>
+          <th data-i18n="prod.common.status"></th>
+        </tr></thead><tbody id="user-business-body"></tbody></table></div>
+      </div>
+    </section>
     <dialog id="managed-user-dialog"><form id="managed-user-form" class="access-form">
       <h2 id="managed-user-title"></h2><p id="managed-user-id"></p>
       <label><span data-i18n="prod.profile.name"></span><input name="displayName" required maxlength="120"></label>
@@ -56,6 +174,18 @@ export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRea
   const $ = (selector) => document.querySelector(selector);
   const status = (id, message) => { $(id).textContent = message; };
   const errorMessage = (error) => error?.message || t("prod.common.loadFailed");
+  function renderUserBusiness() {
+    const body = $("#user-business-body");
+    if (!body) return;
+    body.innerHTML = users.length
+      ? users.map((user) => `<tr>
+          <td>${esc(user.displayName)}</td>
+          <td>${esc(user.email)}</td>
+          <td>${(user.roles ?? [user.role]).map((role) => esc(labelFor("prod.role", role))).join(", ")}</td>
+          <td>${esc(t(user.active ? "prod.access.active" : "prod.access.inactive"))}</td>
+        </tr>`).join("")
+      : `<tr><td colspan="4">${esc(t("prod.common.empty"))}</td></tr>`;
+  }
   function renderUsers() {
     const search = $("#user-search").value.toLowerCase();
     const filter = $("#user-filter").value;
@@ -198,11 +328,17 @@ export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRea
       users = [];
       matrix = null;
       await Promise.all([
-        canRead("users") ? api("/api/v1/admin/users").then((result) => { users = result; }) : Promise.resolve(),
+        (canRead("users") || canRead("user-business")) ? api("/api/v1/admin/users").then((result) => { users = result; }) : Promise.resolve(),
         canRead("roles") ? api("/api/v1/admin/roles").then((result) => { matrix = result; }) : Promise.resolve(),
       ]);
     },
-    render() { renderUsers(); renderRoles(); },
-    clear() { users = []; matrix = null; $("#users-body").replaceChildren(); $("#role-matrix").replaceChildren(); },
+    render() { renderUsers(); renderRoles(); renderUserBusiness(); },
+    clear() {
+      users = [];
+      matrix = null;
+      $("#users-body").replaceChildren();
+      $("#role-matrix").replaceChildren();
+      $("#user-business-body")?.replaceChildren();
+    },
   };
 }

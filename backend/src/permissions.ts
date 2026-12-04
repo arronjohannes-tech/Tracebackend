@@ -3,7 +3,22 @@ import { queryMany } from "./db.js";
 import { forbidden } from "./errors.js";
 import type { AuthContext, Role } from "./types.js";
 
-export const sections = ["overview", "suppliers", "farmers", "plots", "shipments", "risk", "dds", "guide", "users", "roles"] as const;
+export const sections = [
+  "overview",
+  "suppliers",
+  "farmers",
+  "plots",
+  "shipments",
+  "risk",
+  "dds",
+  "guide",
+  "partner-groups",
+  "product-groups",
+  "users",
+  "roles",
+  "user-groups",
+  "user-business",
+] as const;
 export type Section = typeof sections[number];
 export type Permission = { read: boolean; write: boolean };
 export type Permissions = Record<Section, Permission>;
@@ -14,17 +29,24 @@ export const hasRole = (auth: Pick<AuthContext, "role" | "roles">, roles: readon
 
 export function defaultPermission(role: Role, section: Section): Permission {
   if (role === "system_admin" || role === "org_admin") return { read: true, write: true };
-  if (section === "users" || section === "roles") return { read: false, write: false };
+  if (["users", "roles", "partner-groups", "product-groups", "user-groups", "user-business"].includes(section)) {
+    return { read: false, write: false };
+  }
   return { read: true, write: role === "reviewer" || role === "field_agent" };
 }
 
 export function effectivePermissions(userRoles: readonly Role[], rows: readonly PermissionRow[]): Permissions {
   return Object.fromEntries(sections.map((section) => {
     const permissions = userRoles.map((role) => {
-      if (role === "system_admin" || (role === "org_admin" && ["users", "roles"].includes(section))) {
+      if (role === "system_admin" || (
+        role === "org_admin"
+        && ["users", "roles", "partner-groups", "product-groups", "user-groups", "user-business"].includes(section)
+      )) {
         return { read: true, write: true };
       }
-      if (["users", "roles"].includes(section) && role !== "org_admin") return { read: false, write: false };
+      if (["users", "roles", "partner-groups", "product-groups", "user-groups", "user-business"].includes(section) && role !== "org_admin") {
+        return { read: false, write: false };
+      }
       const row = rows.find((item) => item.role === role && item.section === section);
       return row ? { read: row.can_read, write: row.can_read && row.can_write } : defaultPermission(role, section);
     });
@@ -47,6 +69,10 @@ export function routeSection(path: string): Section | null {
   if (/\/auth(?:\/|$)|\/organization$|\/admin\/organizations$/.test(path)) return null;
   if (/\/users(?:\/|$)/.test(path)) return "users";
   if (/\/roles(?:\/|$)/.test(path)) return "roles";
+  if (/\/partner-groups(?:\/|$)/.test(path)) return "partner-groups";
+  if (/\/product-groups(?:\/|$)/.test(path)) return "product-groups";
+  if (/\/user-groups(?:\/|$)/.test(path)) return "user-groups";
+  if (/\/user-business(?:\/|$)/.test(path)) return "user-business";
   if (/\/dashboard$/.test(path)) return null; // Response is filtered per section.
   if (/\/shipments(?:\/|$)/.test(path)) return "shipments";
   if (/\/farmers(?:\/|$)/.test(path)) return "farmers";
