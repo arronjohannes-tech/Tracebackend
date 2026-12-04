@@ -13,6 +13,7 @@ import {
   sendData,
   uuidSchema,
 } from "../http.js";
+import { assertPermission, type Section } from "../permissions.js";
 import { encryptSecret } from "../security.js";
 import { roles, type Role } from "../types.js";
 import { createUserManagementService, createUserSchema, updateUserSchema } from "../services/user-management-service.js";
@@ -83,6 +84,50 @@ const reconciliationSchema = z.object({
       code: z.ZodIssueCode.custom,
       path: ["externalReference"],
       message: "An external reference is required to confirm submission.",
+    });
+  }
+});
+const groupKindSchema = z.enum(["partner", "product", "user"]);
+const groupModeSchema = z.enum(["equivalent", "different"]);
+const groupMemberEntrySchema = z.object({
+  sequenceId: z.number().int().min(1).max(9999),
+  memberKeys: z.array(z.string().trim().min(1).max(200)).min(1).max(200),
+  organizationRoles: z.array(z.enum(roles)).max(10).default([]),
+});
+const groupUpsertSchema = z.object({
+  groupId: z.string().trim().min(1).max(120).regex(/^[A-Za-z0-9._-]+$/),
+  mode: groupModeSchema,
+  entries: z.array(groupMemberEntrySchema).min(1).max(200),
+}).superRefine((value, context) => {
+  const duplicateSequence = value.entries
+    .map((entry) => entry.sequenceId)
+    .find((sequenceId, index, list) => list.indexOf(sequenceId) !== index);
+  if (duplicateSequence !== undefined) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["entries"],
+      message: `Duplicate sequenceId ${duplicateSequence} is not allowed.`,
+    });
+  }
+  if (value.mode === "equivalent" && value.entries.length !== 1) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["entries"],
+      message: "Equivalent groups require exactly one entry.",
+    });
+  }
+  if (value.mode === "equivalent" && value.entries[0] && value.entries[0].organizationRoles.length > 0) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["entries", 0, "organizationRoles"],
+      message: "Equivalent groups do not use organization roles.",
+    });
+  }
+  if (value.mode === "different" && value.entries.some((entry) => entry.organizationRoles.length === 0)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["entries"],
+      message: "Different groups require at least one organization role per entry.",
     });
   }
 });
@@ -234,8 +279,9 @@ export async function registerAdminRoutes(
   const resolveManagedOrganizationId = (
     request: FastifyRequest,
     organizationIdFromPath?: string,
+    requireAdministrativeRole = true,
   ) => {
-    requireRoles(request, ["system_admin", "org_admin"]);
+    if (requireAdministrativeRole) requireRoles(request, ["system_admin", "org_admin"]);
     const { organizationId: organizationIdFromQuery } = parse(adminUserQuerySchema, request.query);
     if (organizationIdFromPath && organizationIdFromQuery && organizationIdFromPath !== organizationIdFromQuery) {
       throw badRequest(
@@ -244,6 +290,12 @@ export async function registerAdminRoutes(
       );
     }
     return organizationFor(request, organizationIdFromPath ?? organizationIdFromQuery);
+  };
+
+  const sectionByGroupKind: Record<z.infer<typeof groupKindSchema>, Section> = {
+    partner: "partner-groups",
+    product: "product-groups",
+    user: "user-groups",
   };
 
   const listOrganizationUsers = async (
@@ -317,6 +369,256 @@ export async function registerAdminRoutes(
     await userManagement.update(request.auth!, request, organizationId, userId, {}, true);
     return sendData(reply, { deleted: true });
   });
+
+  const selectGroupOptions = async (
+    client: Parameters<typeof queryMany>[0],
+    organizationId: string,
+    kind: z.infer<typeof groupKindSchema>,
+  ) => {
+    if (kind === "partner") {
+      const rows = await queryMany<Record<string, unknown>>(client,
+        `SELECT id::text AS key,
+                COALESCE(NULLIF(trim(name), ''), id::text) AS label,
+                region,
+                supplier_type AS "supplierType",
+                producer_count AS "producerCount",
+                plot_count AS "plotCount"
+           FROM suppliers
+          WHERE organization_id = $1
+          ORDER BY lower(name), id`,
+        [organizationId]);
+      return rows.map((row) => ({
+        key: String(row.key),
+        label: String(row.label),
+        details: {
+          region: String(row.region ?? ""),
+          supplierType: String(row.supplierType ?? ""),
+          producerCount: Number(row.producerCount ?? 0),
+          plotCount: Number(row.plotCount ?? 0),
+        },
+      }));
+    }
+    if (kind === "product") {
+      const rows = await queryMany<Record<string, unknown>>(client,
+        `SELECT id::text AS key,
+                COALESCE(NULLIF(trim(name_json->>'de'), ''), NULLIF(trim(name_json->>'en'), ''), id::text) AS label,
+                product_type AS "productType",
+                legal_requirement AS "legalRequirement",
+                legal_requirement_name AS "legalRequirementName",
+                weight,
+                volume
+           FROM products
+          WHERE organization_id = $1
+          ORDER BY lower(COALESCE(name_json->>'de', name_json->>'en', '')), id`,
+        [organizationId]);
+      return rows.map((row) => ({
+        key: String(row.key),
+        label: String(row.label),
+        details: {
+          productType: String(row.productType ?? ""),
+          legalRequirement: Boolean(row.legalRequirement),
+          legalRequirementName: String(row.legalRequirementName ?? ""),
+          weight: row.weight === null ? null : Number(row.weight),
+          volume: row.volume === null ? null : Number(row.volume),
+        },
+      }));
+    }
+    const rows = await queryMany<Record<string, unknown>>(client,
+      `SELECT id::text AS key,
+              display_name AS label,
+              email,
+              role::text AS "primaryRole",
+              assigned_roles AS "assignedRoles",
+              active
+         FROM users
+        WHERE organization_id = $1
+        ORDER BY lower(display_name), lower(email), id`,
+      [organizationId]);
+    return rows.map((row) => ({
+      key: String(row.key),
+      label: String(row.label),
+      details: {
+        email: String(row.email ?? ""),
+        primaryRole: String(row.primaryRole ?? ""),
+        assignedRoles: (Array.isArray(row.assignedRoles) ? row.assignedRoles : []).map((value) => String(value)),
+        active: Boolean(row.active),
+      },
+    }));
+  };
+
+  const listManagedGroups = async (
+    request: FastifyRequest,
+    reply: Parameters<typeof sendData>[0],
+    kind: z.infer<typeof groupKindSchema>,
+  ) => {
+    assertPermission(request.auth!, sectionByGroupKind[kind], false);
+    const organizationId = resolveManagedOrganizationId(request, undefined, false);
+    const auth = request.auth!;
+    const payload = await withContext(pool, auth, async (client) => {
+      const groups = await queryMany<Record<string, unknown>>(client,
+        `SELECT group_id AS "groupId", mode, created_at AS "createdAt", updated_at AS "updatedAt"
+           FROM ${kind}_groups
+          WHERE organization_id = $1
+          ORDER BY lower(group_id)`,
+        [organizationId]);
+      const rows = await queryMany<Record<string, unknown>>(client,
+        `SELECT group_id AS "groupId", sequence_id AS "sequenceId",
+                member_key AS "memberKey", organization_roles AS "organizationRoles"
+           FROM ${kind}_group_members
+          WHERE organization_id = $1
+          ORDER BY lower(group_id), sequence_id, member_key`,
+        [organizationId]);
+      const groupedEntries = new Map<string, Map<number, { sequenceId: number; memberKeys: string[]; organizationRoles: string[] }>>();
+      for (const row of rows) {
+        const groupId = String(row.groupId);
+        const sequenceId = Number(row.sequenceId);
+        const groupBucket = groupedEntries.get(groupId) ?? new Map<number, {
+          sequenceId: number;
+          memberKeys: string[];
+          organizationRoles: string[];
+        }>();
+        if (!groupedEntries.has(groupId)) groupedEntries.set(groupId, groupBucket);
+        const entry = groupBucket.get(sequenceId) ?? {
+          sequenceId,
+          memberKeys: [],
+          organizationRoles: (Array.isArray(row.organizationRoles) ? row.organizationRoles : []).map((value) => String(value)),
+        };
+        if (!groupBucket.has(sequenceId)) groupBucket.set(sequenceId, entry);
+        entry.memberKeys.push(String(row.memberKey));
+      }
+      const options = await selectGroupOptions(client, organizationId, kind);
+      return {
+        groups: groups.map((group) => ({
+          groupId: String(group.groupId),
+          mode: String(group.mode),
+          createdAt: group.createdAt,
+          updatedAt: group.updatedAt,
+          entries: [...(groupedEntries.get(String(group.groupId))?.values() ?? [])],
+        })),
+        options,
+        roleOptions: roles,
+      };
+    });
+    return sendData(reply, payload);
+  };
+
+  const upsertManagedGroup = async (
+    request: FastifyRequest,
+    reply: Parameters<typeof sendData>[0],
+    kind: z.infer<typeof groupKindSchema>,
+    groupIdFromPath?: string,
+  ) => {
+    assertPermission(request.auth!, sectionByGroupKind[kind], true);
+    const organizationId = resolveManagedOrganizationId(request, undefined, false);
+    const auth = request.auth!;
+    const body = parse(groupUpsertSchema, request.body);
+    if (groupIdFromPath && groupIdFromPath !== body.groupId) {
+      throw badRequest("GROUP_ID_MISMATCH", "groupId in path must match groupId in body.");
+    }
+    const response = await withContext(pool, auth, async (client) => {
+      if (!groupIdFromPath) {
+        const existing = await queryOne(client,
+          `SELECT 1 FROM ${kind}_groups WHERE organization_id = $1 AND group_id = $2`,
+          [organizationId, body.groupId]);
+        if (existing) throw conflict("GROUP_ID_EXISTS", `Group '${body.groupId}' already exists.`);
+      }
+      const group = await queryOne<Record<string, unknown>>(client,
+        groupIdFromPath
+          ? `UPDATE ${kind}_groups
+                SET mode = $3
+              WHERE organization_id = $1 AND group_id = $2
+              RETURNING group_id AS "groupId", mode, created_at AS "createdAt", updated_at AS "updatedAt"`
+          : `INSERT INTO ${kind}_groups(organization_id, group_id, mode)
+             VALUES ($1, $2, $3)
+             RETURNING group_id AS "groupId", mode, created_at AS "createdAt", updated_at AS "updatedAt"`,
+        [organizationId, body.groupId, body.mode]);
+      if (!group) throw notFound("Group");
+      await client.query(
+        `DELETE FROM ${kind}_group_members WHERE organization_id = $1 AND group_id = $2`,
+        [organizationId, body.groupId],
+      );
+      for (const entry of body.entries) {
+        for (const memberKey of entry.memberKeys) {
+          await client.query(
+            `INSERT INTO ${kind}_group_members
+              (organization_id, group_id, sequence_id, member_key, organization_roles)
+             VALUES ($1, $2, $3, $4, $5::user_role[])`,
+            [
+              organizationId,
+              body.groupId,
+              entry.sequenceId,
+              memberKey,
+              JSON.stringify(body.mode === "equivalent" ? [] : entry.organizationRoles),
+            ],
+          );
+        }
+      }
+      await writeAudit(
+        client,
+        request,
+        auth,
+        `${kind}_group.${groupIdFromPath ? "update" : "create"}`,
+        `${kind}_group`,
+        body.groupId,
+        {
+          organizationId,
+          groupId: body.groupId,
+          mode: body.mode,
+          entries: body.entries.length,
+        },
+      );
+      return {
+        ...group,
+        entries: body.entries,
+      };
+    });
+    return sendData(reply, response, groupIdFromPath ? 200 : 201);
+  };
+
+  const deleteManagedGroup = async (
+    request: FastifyRequest,
+    reply: Parameters<typeof sendData>[0],
+    kind: z.infer<typeof groupKindSchema>,
+    groupId: string,
+  ) => {
+    assertPermission(request.auth!, sectionByGroupKind[kind], true);
+    const organizationId = resolveManagedOrganizationId(request, undefined, false);
+    const auth = request.auth!;
+    await withContext(pool, auth, async (client) => {
+      const deleted = await queryOne<Record<string, unknown>>(client,
+        `DELETE FROM ${kind}_groups
+          WHERE organization_id = $1 AND group_id = $2
+          RETURNING group_id`,
+        [organizationId, groupId]);
+      if (!deleted) throw notFound("Group");
+      await writeAudit(client, request, auth, `${kind}_group.delete`, `${kind}_group`, groupId, {
+        organizationId,
+        groupId,
+      });
+    });
+    return sendData(reply, { deleted: true, groupId });
+  };
+
+  for (const kind of groupKindSchema.options) {
+    const basePath = `/api/v1/admin/${kind}-groups`;
+    app.get(basePath, protectedRoute, async (request, reply) => {
+      return listManagedGroups(request, reply, kind);
+    });
+
+    app.post(basePath, protectedRoute, async (request, reply) => {
+      return upsertManagedGroup(request, reply, kind);
+    });
+
+    app.patch(`${basePath}/:groupId`, protectedRoute, async (request, reply) => {
+      const { groupId } = parse(z.object({ groupId: z.string().trim().min(1).max(120) }), request.params);
+      return upsertManagedGroup(request, reply, kind, groupId);
+    });
+
+    app.delete(`${basePath}/:groupId`, protectedRoute, async (request, reply) => {
+      const { groupId } = parse(z.object({ groupId: z.string().trim().min(1).max(120) }), request.params);
+      return deleteManagedGroup(request, reply, kind, groupId);
+    });
+  }
 
   app.get("/api/v1/admin/organizations/:organizationId/config", protectedRoute, async (request, reply) => {
     const { organizationId } = parse(z.object({ organizationId: uuidSchema }), request.params);

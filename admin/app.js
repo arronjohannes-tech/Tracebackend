@@ -381,7 +381,7 @@ async function loadUsers() {
   const users = await api(`/api/v1/admin/organizations/${state.organizationId}/users`);
   $("#users").innerHTML = table(["E-Mail", "Name", "Rolle", "Aktiv", "Aktion"], users.map((user) =>
     `<tr><td>${escapeHtml(user.email)}</td><td>${escapeHtml(user.displayName)}</td>` +
-    `<td><select data-user-role="${user.id}">${["org_admin", "reviewer", "field_agent", "auditor"]
+    `<td><select data-user-role="${user.id}">${["org_admin", "manager", "reviewer", "field_agent", "auditor"]
       .map((role) => `<option ${role === user.role ? "selected" : ""}>${role}</option>`).join("")}</select></td>` +
     `<td>${user.active ? "Ja" : "Nein"}</td><td><button data-user-toggle="${user.id}" data-active="${user.active}">` +
     `${user.active ? "Deaktivieren" : "Aktivieren"}</button></td></tr>`));

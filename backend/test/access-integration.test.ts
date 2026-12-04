@@ -57,7 +57,7 @@ test("user lifecycle, role isolation and reset tokens work with real PostgreSQL"
     }
     await db.connect();
     await db.query(`
-      CREATE TYPE user_role AS ENUM ('system_admin','org_admin','reviewer','field_agent','auditor');
+      CREATE TYPE user_role AS ENUM ('system_admin','org_admin','reviewer','field_agent','auditor','manager');
       CREATE TABLE organizations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text,slug text UNIQUE,active boolean DEFAULT true,
         created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now());
       CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid REFERENCES organizations(id),

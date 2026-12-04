@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 export const roles = [
   "system_admin",
   "org_admin",
+  "manager",
   "reviewer",
   "field_agent",
   "auditor",

@@ -1,4 +1,4 @@
-const organizationRoles = ["org_admin", "reviewer", "field_agent", "auditor"];
+const organizationRoles = ["org_admin", "manager", "reviewer", "field_agent", "auditor"];
 
 export function assignableUserRoles(actor) {
   return actor?.role === "system_admin" ? ["system_admin", ...organizationRoles] : [...organizationRoles];
@@ -109,7 +109,40 @@ export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRea
           <h2 data-i18n="prod.access.section.partnerGroups"></h2>
         </div>
         <p data-i18n="prod.access.groupingInfo"></p>
-        <p data-i18n="prod.access.groupingPending"></p>
+        <form class="access-form group-form" data-group-kind="partner">
+          <label><span data-i18n="prod.access.groupId"></span><input name="groupId" maxlength="120" required></label>
+          <label><span data-i18n="prod.access.groupMode"></span>
+            <select name="mode">
+              <option value="equivalent" data-i18n="prod.access.groupModeEquivalent"></option>
+              <option value="different" data-i18n="prod.access.groupModeDifferent"></option>
+            </select>
+          </label>
+          <div class="group-entry-actions">
+            <button type="button" class="secondary-button" data-group-add-entry data-group-kind="partner" data-i18n="prod.access.groupAddEntry"></button>
+          </div>
+          <div data-group-entries data-group-kind="partner"></div>
+          <p data-group-form-status="partner" role="status" aria-live="polite"></p>
+          <div class="dialog-actions">
+            <button type="button" class="secondary-button" data-group-reset="partner" data-i18n="prod.common.cancel"></button>
+            <button type="submit" class="primary-button" data-group-save="partner" data-i18n="prod.common.save"></button>
+          </div>
+        </form>
+        <div class="access-filters">
+          <label><span data-i18n="prod.access.search"></span><input type="search" data-group-filter="partner"></label>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="prod.access.groupId"></th>
+                <th data-i18n="prod.access.groupMode"></th>
+                <th data-i18n="prod.common.updated"></th>
+                <th data-i18n="prod.access.actions"></th>
+              </tr>
+            </thead>
+            <tbody data-group-table="partner"></tbody>
+          </table>
+        </div>
       </div>
     </section>
     <section class="view" id="product-groups" data-title-key="prod.access.section.productGroups">
@@ -118,7 +151,40 @@ export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRea
           <h2 data-i18n="prod.access.section.productGroups"></h2>
         </div>
         <p data-i18n="prod.access.groupingInfo"></p>
-        <p data-i18n="prod.access.groupingPending"></p>
+        <form class="access-form group-form" data-group-kind="product">
+          <label><span data-i18n="prod.access.groupId"></span><input name="groupId" maxlength="120" required></label>
+          <label><span data-i18n="prod.access.groupMode"></span>
+            <select name="mode">
+              <option value="equivalent" data-i18n="prod.access.groupModeEquivalent"></option>
+              <option value="different" data-i18n="prod.access.groupModeDifferent"></option>
+            </select>
+          </label>
+          <div class="group-entry-actions">
+            <button type="button" class="secondary-button" data-group-add-entry data-group-kind="product" data-i18n="prod.access.groupAddEntry"></button>
+          </div>
+          <div data-group-entries data-group-kind="product"></div>
+          <p data-group-form-status="product" role="status" aria-live="polite"></p>
+          <div class="dialog-actions">
+            <button type="button" class="secondary-button" data-group-reset="product" data-i18n="prod.common.cancel"></button>
+            <button type="submit" class="primary-button" data-group-save="product" data-i18n="prod.common.save"></button>
+          </div>
+        </form>
+        <div class="access-filters">
+          <label><span data-i18n="prod.access.search"></span><input type="search" data-group-filter="product"></label>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="prod.access.groupId"></th>
+                <th data-i18n="prod.access.groupMode"></th>
+                <th data-i18n="prod.common.updated"></th>
+                <th data-i18n="prod.access.actions"></th>
+              </tr>
+            </thead>
+            <tbody data-group-table="product"></tbody>
+          </table>
+        </div>
       </div>
     </section>
     <section class="view" id="users" data-title-key="prod.access.section.users">
@@ -145,7 +211,40 @@ export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRea
           <h2 data-i18n="prod.access.section.userGroups"></h2>
         </div>
         <p data-i18n="prod.access.groupingInfo"></p>
-        <p data-i18n="prod.access.groupingPending"></p>
+        <form class="access-form group-form" data-group-kind="user">
+          <label><span data-i18n="prod.access.groupId"></span><input name="groupId" maxlength="120" required></label>
+          <label><span data-i18n="prod.access.groupMode"></span>
+            <select name="mode">
+              <option value="equivalent" data-i18n="prod.access.groupModeEquivalent"></option>
+              <option value="different" data-i18n="prod.access.groupModeDifferent"></option>
+            </select>
+          </label>
+          <div class="group-entry-actions">
+            <button type="button" class="secondary-button" data-group-add-entry data-group-kind="user" data-i18n="prod.access.groupAddEntry"></button>
+          </div>
+          <div data-group-entries data-group-kind="user"></div>
+          <p data-group-form-status="user" role="status" aria-live="polite"></p>
+          <div class="dialog-actions">
+            <button type="button" class="secondary-button" data-group-reset="user" data-i18n="prod.common.cancel"></button>
+            <button type="submit" class="primary-button" data-group-save="user" data-i18n="prod.common.save"></button>
+          </div>
+        </form>
+        <div class="access-filters">
+          <label><span data-i18n="prod.access.search"></span><input type="search" data-group-filter="user"></label>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="prod.access.groupId"></th>
+                <th data-i18n="prod.access.groupMode"></th>
+                <th data-i18n="prod.common.updated"></th>
+                <th data-i18n="prod.access.actions"></th>
+              </tr>
+            </thead>
+            <tbody data-group-table="user"></tbody>
+          </table>
+        </div>
       </div>
     </section>
     <section class="view" id="user-business" data-title-key="prod.access.section.userBusiness">
@@ -174,6 +273,288 @@ export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRea
   const $ = (selector) => document.querySelector(selector);
   const status = (id, message) => { $(id).textContent = message; };
   const errorMessage = (error) => error?.message || t("prod.common.loadFailed");
+  const groupKinds = ["partner", "product", "user"];
+  const groupSections = { partner: "partner-groups", product: "product-groups", user: "user-groups" };
+  const groupState = Object.fromEntries(groupKinds.map((kind) => [kind, {
+    groups: [],
+    options: [],
+    roleOptions: [],
+    filter: "",
+    editing: null,
+    draft: { groupId: "", mode: "equivalent", entries: [{ sequenceId: 1, memberKeys: [], organizationRoles: [] }] },
+  }]));
+  const mapGroupForDraft = (group) => ({
+    groupId: group.groupId,
+    mode: group.mode,
+    entries: (group.entries ?? []).map((entry, index) => ({
+      sequenceId: Number(entry.sequenceId ?? (index + 1)),
+      memberKeys: [...(entry.memberKeys ?? [])],
+      organizationRoles: [...(entry.organizationRoles ?? [])],
+    })),
+  });
+  const createGroupDraft = (mode = "equivalent") => ({
+    groupId: "",
+    mode,
+    entries: [{ sequenceId: 1, memberKeys: [], organizationRoles: [] }],
+  });
+  const normalizeDraftForMode = (draft) => {
+    if (draft.mode === "equivalent") {
+      draft.entries = [draft.entries[0] ?? { sequenceId: 1, memberKeys: [], organizationRoles: [] }];
+      draft.entries[0].sequenceId = 1;
+      draft.entries[0].organizationRoles = [];
+      return;
+    }
+    if (!draft.entries.length) draft.entries = [{ sequenceId: 1, memberKeys: [], organizationRoles: [] }];
+    draft.entries = draft.entries.map((entry, index) => ({
+      sequenceId: Number(entry.sequenceId ?? (index + 1)),
+      memberKeys: [...(entry.memberKeys ?? [])],
+      organizationRoles: [...(entry.organizationRoles ?? [])],
+    }));
+  };
+  const groupModeLabel = (mode) => t(mode === "different" ? "prod.access.groupModeDifferent" : "prod.access.groupModeEquivalent");
+  const formatGroupUpdatedAt = (value) => {
+    if (!value) return "—";
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? "—" : parsed.toLocaleString();
+  };
+  function renderGroupForm(kind) {
+    const state = groupState[kind];
+    if (!state) return;
+    normalizeDraftForMode(state.draft);
+    const form = $(`.group-form[data-group-kind="${kind}"]`);
+    const entriesHost = document.querySelector(`[data-group-entries="${kind}"]`);
+    if (!form || !entriesHost) return;
+    form.elements.groupId.value = state.draft.groupId;
+    form.elements.mode.value = state.draft.mode;
+    const readonlyGroupId = Boolean(state.editing);
+    form.elements.groupId.readOnly = readonlyGroupId;
+    const editable = canEdit(groupSections[kind]);
+    form.querySelector('[data-group-save]')?.toggleAttribute("disabled", !editable);
+    form.querySelector('[data-group-add-entry]')?.toggleAttribute("disabled", !editable);
+    form.querySelector('[data-group-reset]')?.toggleAttribute("disabled", !editable);
+    entriesHost.innerHTML = state.draft.entries.map((entry, index) => {
+      const optionRows = state.options.map((option) => {
+        const detailText = Object.values(option.details ?? {}).filter(Boolean).join(" · ");
+        const text = detailText ? `${option.label} — ${detailText}` : option.label;
+        const selected = entry.memberKeys.includes(option.key) ? "selected" : "";
+        return `<option value="${esc(option.key)}" ${selected}>${esc(text)}</option>`;
+      }).join("");
+      const roleSelection = state.draft.mode === "different"
+        ? `<fieldset><legend>${esc(t("prod.access.groupRoles"))}</legend>${state.roleOptions.map((role) => `
+            <label class="access-check">
+              <input type="checkbox" data-group-role data-kind="${kind}" data-entry-index="${index}" value="${esc(role)}"
+                ${entry.organizationRoles.includes(role) ? "checked" : ""} ${editable ? "" : "disabled"}>
+              ${esc(labelFor("prod.role", role))}
+            </label>`).join("")}</fieldset>`
+        : "";
+      return `<div class="group-entry" data-kind="${kind}" data-entry-index="${index}">
+        <h3>${esc(t("prod.access.groupEntry"))} ${index + 1}</h3>
+        <label><span>${esc(t("prod.access.groupSequence"))}</span>
+          <input type="number" min="1" data-group-sequence data-kind="${kind}" data-entry-index="${index}" value="${entry.sequenceId}"
+            ${state.draft.mode === "equivalent" || !editable ? "disabled" : ""}>
+        </label>
+        <label><span>${esc(t("prod.access.groupMembers"))}</span>
+          <select multiple size="8" data-group-members data-kind="${kind}" data-entry-index="${index}" ${editable ? "" : "disabled"}>${optionRows}</select>
+        </label>
+        ${roleSelection}
+        ${state.draft.entries.length > 1 ? `<button type="button" class="danger-button" data-group-remove-entry data-kind="${kind}" data-entry-index="${index}" ${editable ? "" : "disabled"}>${esc(t("prod.common.delete"))}</button>` : ""}
+      </div>`;
+    }).join("");
+  }
+  function renderGroupTable(kind) {
+    const state = groupState[kind];
+    const table = document.querySelector(`[data-group-table="${kind}"]`);
+    if (!state || !table) return;
+    const filter = state.filter.trim().toLowerCase();
+    const groups = state.groups.filter((group) => !filter
+      || group.groupId.toLowerCase().includes(filter)
+      || group.mode.toLowerCase().includes(filter));
+    if (!groups.length) {
+      table.innerHTML = `<tr><td colspan="4">${esc(t("prod.common.empty"))}</td></tr>`;
+      return;
+    }
+    table.innerHTML = groups.map((group) => `<tr>
+      <td>${esc(group.groupId)}</td>
+      <td>${esc(groupModeLabel(group.mode))}</td>
+      <td>${esc(formatGroupUpdatedAt(group.updatedAt))}</td>
+      <td>
+        <button type="button" class="secondary-button" data-group-edit="${esc(group.groupId)}" data-kind="${kind}" ${canEdit(groupSections[kind]) ? "" : "disabled"}>${esc(t("prod.access.details"))}</button>
+        <button type="button" class="danger-button" data-group-delete="${esc(group.groupId)}" data-kind="${kind}" ${canEdit(groupSections[kind]) ? "" : "disabled"}>${esc(t("prod.common.delete"))}</button>
+      </td>
+    </tr>`).join("");
+  }
+  function resetGroupForm(kind) {
+    const state = groupState[kind];
+    if (!state) return;
+    state.editing = null;
+    state.draft = createGroupDraft();
+    status(`[data-group-form-status="${kind}"]`, "");
+    renderGroupForm(kind);
+  }
+  async function loadGroup(kind) {
+    const state = groupState[kind];
+    if (!state) return;
+    if (!canRead(groupSections[kind])) {
+      state.groups = [];
+      state.options = [];
+      state.roleOptions = [];
+      state.filter = "";
+      state.editing = null;
+      state.draft = createGroupDraft();
+      return;
+    }
+    const result = await api(`/api/v1/admin/${kind}-groups`);
+    state.groups = result.groups ?? [];
+    state.options = result.options ?? [];
+    state.roleOptions = result.roleOptions ?? [];
+    if (state.editing && !state.groups.some((group) => group.groupId === state.editing)) {
+      state.editing = null;
+      state.draft = createGroupDraft();
+    }
+  }
+  async function saveGroup(kind) {
+    if (!canEdit(groupSections[kind])) return;
+    const state = groupState[kind];
+    const form = document.querySelector(`.group-form[data-group-kind="${kind}"]`);
+    if (!state || !form) return;
+    const groupId = String(form.elements.groupId.value || "").trim();
+    state.draft.groupId = groupId;
+    state.draft.mode = String(form.elements.mode.value || "equivalent");
+    normalizeDraftForMode(state.draft);
+    const exists = state.groups.some((group) => group.groupId === groupId);
+    if (!groupId) {
+      status(`[data-group-form-status="${kind}"]`, t("prod.access.groupIdRequired"));
+      return;
+    }
+    if (!state.editing && exists) {
+      status(`[data-group-form-status="${kind}"]`, t("prod.access.groupIdDuplicate"));
+      return;
+    }
+    if (!state.draft.entries.length || state.draft.entries.some((entry) => !entry.memberKeys.length)) {
+      status(`[data-group-form-status="${kind}"]`, t("prod.access.groupMembersRequired"));
+      return;
+    }
+    if (state.draft.mode === "different") {
+      const duplicateSequence = new Set();
+      for (const entry of state.draft.entries) {
+        if (!entry.organizationRoles.length) {
+          status(`[data-group-form-status="${kind}"]`, t("prod.access.groupRolesRequired"));
+          return;
+        }
+        if (duplicateSequence.has(entry.sequenceId)) {
+          status(`[data-group-form-status="${kind}"]`, t("prod.access.groupSequenceDuplicate"));
+          return;
+        }
+        duplicateSequence.add(entry.sequenceId);
+      }
+    }
+    const submit = form.querySelector('[data-group-save]');
+    submit.disabled = true;
+    try {
+      const body = {
+        groupId,
+        mode: state.draft.mode,
+        entries: state.draft.entries.map((entry, index) => ({
+          sequenceId: state.draft.mode === "equivalent" ? 1 : Number(entry.sequenceId || (index + 1)),
+          memberKeys: [...entry.memberKeys],
+          organizationRoles: state.draft.mode === "different" ? [...entry.organizationRoles] : [],
+        })),
+      };
+      if (state.editing) {
+        await api(`/api/v1/admin/${kind}-groups/${encodeURIComponent(state.editing)}`, { method: "PATCH", body });
+      } else {
+        await api(`/api/v1/admin/${kind}-groups`, { method: "POST", body });
+      }
+      await loadGroup(kind);
+      resetGroupForm(kind);
+      renderGroupTable(kind);
+      status(`[data-group-form-status="${kind}"]`, t("prod.access.saved"));
+    } catch (error) {
+      status(`[data-group-form-status="${kind}"]`, errorMessage(error));
+    } finally {
+      submit.disabled = false;
+    }
+  }
+  function editGroup(kind, groupId) {
+    const state = groupState[kind];
+    if (!state) return;
+    const group = state.groups.find((candidate) => candidate.groupId === groupId);
+    if (!group) return;
+    state.editing = group.groupId;
+    state.draft = mapGroupForDraft(group);
+    renderGroupForm(kind);
+    status(`[data-group-form-status="${kind}"]`, "");
+  }
+  async function deleteGroup(kind, groupId) {
+    if (!canEdit(groupSections[kind])) return;
+    if (!confirm(t("prod.access.deleteConfirm", { name: groupId }))) return;
+    try {
+      await api(`/api/v1/admin/${kind}-groups/${encodeURIComponent(groupId)}`, { method: "DELETE" });
+      await loadGroup(kind);
+      if (groupState[kind].editing === groupId) resetGroupForm(kind);
+      renderGroupTable(kind);
+      status(`[data-group-form-status="${kind}"]`, t("prod.access.saved"));
+    } catch (error) {
+      status(`[data-group-form-status="${kind}"]`, errorMessage(error));
+    }
+  }
+  for (const kind of groupKinds) {
+    document.querySelector(`.group-form[data-group-kind="${kind}"]`)?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      saveGroup(kind);
+    });
+    document.querySelector(`.group-form[data-group-kind="${kind}"] [name="mode"]`)?.addEventListener("change", (event) => {
+      const state = groupState[kind];
+      state.draft.mode = String(event.target.value || "equivalent");
+      normalizeDraftForMode(state.draft);
+      renderGroupForm(kind);
+    });
+    document.querySelector(`[data-group-add-entry][data-group-kind="${kind}"]`)?.addEventListener("click", () => {
+      if (!canEdit(groupSections[kind])) return;
+      const state = groupState[kind];
+      state.draft.mode = String(document.querySelector(`.group-form[data-group-kind="${kind}"] [name="mode"]`)?.value || "different");
+      if (state.draft.mode === "equivalent") return;
+      state.draft.entries.push({ sequenceId: state.draft.entries.length + 1, memberKeys: [], organizationRoles: [] });
+      renderGroupForm(kind);
+    });
+    document.querySelector(`[data-group-reset="${kind}"]`)?.addEventListener("click", () => resetGroupForm(kind));
+    document.querySelector(`[data-group-filter="${kind}"]`)?.addEventListener("input", (event) => {
+      groupState[kind].filter = String(event.target.value || "");
+      renderGroupTable(kind);
+    });
+    document.querySelector(`[data-group-entries="${kind}"]`)?.addEventListener("change", (event) => {
+      const target = event.target;
+      const state = groupState[kind];
+      const index = Number(target.dataset.entryIndex);
+      const entry = state.draft.entries[index];
+      if (!entry) return;
+      if (target.matches("[data-group-sequence]")) {
+        entry.sequenceId = Math.max(1, Number(target.value || (index + 1)));
+      } else if (target.matches("[data-group-members]")) {
+        entry.memberKeys = [...target.selectedOptions].map((option) => option.value);
+      } else if (target.matches("[data-group-role]")) {
+        const selected = new Set(entry.organizationRoles);
+        if (target.checked) selected.add(target.value);
+        else selected.delete(target.value);
+        entry.organizationRoles = [...selected];
+      }
+    });
+    document.querySelector(`[data-group-entries="${kind}"]`)?.addEventListener("click", (event) => {
+      const removeButton = event.target.closest("[data-group-remove-entry]");
+      if (!removeButton || !canEdit(groupSections[kind])) return;
+      const index = Number(removeButton.dataset.entryIndex);
+      const state = groupState[kind];
+      state.draft.entries.splice(index, 1);
+      normalizeDraftForMode(state.draft);
+      renderGroupForm(kind);
+    });
+    document.querySelector(`[data-group-table="${kind}"]`)?.addEventListener("click", (event) => {
+      const editButton = event.target.closest("[data-group-edit]");
+      if (editButton) { editGroup(kind, editButton.dataset.groupEdit); return; }
+      const deleteButton = event.target.closest("[data-group-delete]");
+      if (deleteButton) deleteGroup(kind, deleteButton.dataset.groupDelete);
+    });
+  }
   function renderUserBusiness() {
     const body = $("#user-business-body");
     if (!body) return;
@@ -329,14 +710,33 @@ export function initAccessManagement({ api, t, labelFor, escapeHtml: esc, canRea
       users = [];
       matrix = null;
       await Promise.all([
+        ...groupKinds.map((kind) => loadGroup(kind)),
         (canRead("users") || canRead("user-business")) ? api("/api/v1/admin/users").then((result) => { users = result; }) : Promise.resolve(),
         canRead("roles") ? api("/api/v1/admin/roles").then((result) => { matrix = result; }) : Promise.resolve(),
       ]);
     },
-    render() { renderUsers(); renderRoles(); renderUserBusiness(); },
+    render() {
+      for (const kind of groupKinds) {
+        renderGroupForm(kind);
+        renderGroupTable(kind);
+      }
+      renderUsers();
+      renderRoles();
+      renderUserBusiness();
+    },
     clear() {
       users = [];
       matrix = null;
+      for (const kind of groupKinds) {
+        groupState[kind].groups = [];
+        groupState[kind].options = [];
+        groupState[kind].roleOptions = [];
+        groupState[kind].filter = "";
+        groupState[kind].editing = null;
+        groupState[kind].draft = createGroupDraft();
+        document.querySelector(`[data-group-table="${kind}"]`)?.replaceChildren();
+        document.querySelector(`[data-group-entries="${kind}"]`)?.replaceChildren();
+      }
       $("#users-body").replaceChildren();
       $("#role-matrix").replaceChildren();
       $("#user-business-body")?.replaceChildren();

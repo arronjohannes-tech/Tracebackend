@@ -7,7 +7,7 @@ import { hashPassword } from "../security.js";
 import { roles, type AuthContext, type Role } from "../types.js";
 
 const managedRole = z.enum(roles);
-const roleList = z.array(managedRole).min(1).max(4)
+const roleList = z.array(managedRole).min(1).max(roles.length)
   .refine((value) => new Set(value).size === value.length)
   .refine((value) => !value.includes("system_admin") || value.length === 1,
     "System administrator must be assigned without other roles.");

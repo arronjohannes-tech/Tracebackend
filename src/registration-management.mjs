@@ -1,4 +1,4 @@
-const managedRoles = ["org_admin", "reviewer", "field_agent", "auditor"];
+const managedRoles = ["org_admin", "manager", "reviewer", "field_agent", "auditor"];
 const pageSize = 25;
 
 export function registrationListUrl({ status = "", search = "", page = 1 } = {}) {

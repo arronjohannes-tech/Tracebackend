@@ -29,6 +29,12 @@ export const hasRole = (auth: Pick<AuthContext, "role" | "roles">, roles: readon
 
 export function defaultPermission(role: Role, section: Section): Permission {
   if (role === "system_admin" || role === "org_admin") return { read: true, write: true };
+  if (role === "manager") {
+    if (["partner-groups", "product-groups", "user-groups", "user-business"].includes(section)) {
+      return { read: true, write: true };
+    }
+    return { read: false, write: false };
+  }
   if (["users", "roles", "partner-groups", "product-groups", "user-groups", "user-business"].includes(section)) {
     return { read: false, write: false };
   }
@@ -44,7 +50,7 @@ export function effectivePermissions(userRoles: readonly Role[], rows: readonly 
       )) {
         return { read: true, write: true };
       }
-      if (["users", "roles", "partner-groups", "product-groups", "user-groups", "user-business"].includes(section) && role !== "org_admin") {
+      if (["users", "roles"].includes(section)) {
         return { read: false, write: false };
       }
       const row = rows.find((item) => item.role === role && item.section === section);

@@ -4,7 +4,7 @@ import { assignableUserRoles, isProtectedSystemUser, selectUserRoles } from "../
 
 test("only system administrators receive the privileged assignment option", () => {
   assert.deepEqual(assignableUserRoles({ role: "system_admin" }),
-    ["system_admin", "org_admin", "reviewer", "field_agent", "auditor"]);
+    ["system_admin", "org_admin", "manager", "reviewer", "field_agent", "auditor"]);
   for (const actor of [undefined, { role: "org_admin" }, { role: "reviewer", roles: ["system_admin"] }]) {
     assert.equal(assignableUserRoles(actor).includes("system_admin"), false);
   }

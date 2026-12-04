@@ -302,6 +302,10 @@ async function normalizeShipmentInput(client: PoolClient, organizationId: string
     if (uniqueProducts.length === 0) {
         throw conflict("SHIPMENT_PRODUCT_REQUIRED", "A shipment must include at least one product.");
     }
+    const firstProductEntry = uniqueProducts[0];
+    if (!firstProductEntry) {
+        throw conflict("SHIPMENT_PRODUCT_REQUIRED", "A shipment must include at least one product.");
+    }
     await assertCustomerType(client, organizationId, input.customerId);
     await assertSupplierTypes(client, organizationId, uniqueSupplierIds);
     await assertProductIds(client, organizationId, uniqueProducts.map((item) => item.productId));
@@ -310,7 +314,7 @@ async function normalizeShipmentInput(client: PoolClient, organizationId: string
     const firstProduct = await queryOne<{ name: string }>(client,
         `SELECT COALESCE(NULLIF(name_json->>'de', ''), NULLIF(name_json->>'en', ''), '') AS name
            FROM products WHERE organization_id = $1 AND id = $2`,
-        [organizationId, uniqueProducts[0].productId]);
+        [organizationId, firstProductEntry.productId]);
 
     return {
         reference: input.reference,
@@ -409,11 +413,11 @@ async function replaceShipmentProducts(
         "DELETE FROM shipment_products WHERE organization_id = $1 AND shipment_id = $2",
         [organizationId, shipmentId],
     );
-    for (let index = 0; index < products.length; index += 1) {
+    for (const [index, product] of products.entries()) {
         await client.query(
             `INSERT INTO shipment_products (organization_id, shipment_id, product_id, quantity_kg, position)
              VALUES ($1, $2, $3, $4, $5)`,
-            [organizationId, shipmentId, products[index].productId, products[index].quantityKg, index + 1],
+            [organizationId, shipmentId, product.productId, product.quantityKg, index + 1],
         );
     }
 }

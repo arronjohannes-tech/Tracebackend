@@ -31,7 +31,7 @@ test("only status-appropriate registration actions are exposed", () => {
 
 test("registration management is restricted to system administrators", () => {
   assert.equal(canManageRegistrations({ role: "system_admin" }), true);
-  for (const role of ["org_admin", "reviewer", "field_agent", "auditor"]) {
+  for (const role of ["org_admin", "manager", "reviewer", "field_agent", "auditor"]) {
     assert.equal(canManageRegistrations({ role }), false);
   }
   assert.equal(canManageRegistrations(null), false);

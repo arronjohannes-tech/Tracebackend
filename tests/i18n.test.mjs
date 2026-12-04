@@ -52,7 +52,7 @@ test("all translation keys used by the production script exist", async () => {
     ...[...script.matchAll(/data-i18n="([\w.]+)"/g)].map((match) => match[1]),
   ];
   const dynamic = [
-    ...["system_admin", "org_admin", "reviewer", "field_agent", "auditor"].map((role) => `prod.role.${role}`),
+    ...["system_admin", "org_admin", "manager", "reviewer", "field_agent", "auditor"].map((role) => `prod.role.${role}`),
     ...["planned", "in_transit", "arrived", "cancelled"].map((status) => `prod.status.${status}`),
     ...["pending", "inside", "outside", "review_required", "approved", "rejected"].map((status) => `prod.status.${status}`),
     ...["queued", "processing", "completed", "failed", "not_configured", "initiated", "uploaded"].map((status) => `prod.status.${status}`),

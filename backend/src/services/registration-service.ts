@@ -30,7 +30,7 @@ export const registrationSchema = z.object({
 const managedRole = z.enum(roles).exclude(["system_admin"]);
 export const registrationApprovalSchema = z.object({
   organizationId: z.string().uuid(),
-  roles: z.array(managedRole).min(1).max(4).refine((value) => new Set(value).size === value.length),
+  roles: z.array(managedRole).min(1).max(roles.length - 1).refine((value) => new Set(value).size === value.length),
 }).strict();
 export const activationSchema = z.object({
   token: z.string().min(32).max(256),

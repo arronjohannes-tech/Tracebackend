@@ -15,7 +15,7 @@ export const matrixSchema = z.object({
     .refine((row) => !["users", "roles"].includes(row.section) ||
       (row.role === "org_admin" ? row.read && row.write : !row.read && !row.write),
     "Administration is reserved for administrators and cannot be disabled for them."))
-    .length(4 * sections.length)
+    .length((roles.length - 1) * sections.length)
     .refine((rows) => new Set(rows.map((row) => `${row.role}:${row.section}`)).size === rows.length),
 });
 
