@@ -180,6 +180,7 @@ const canEdit = (section) => Boolean(state.user?.permissions?.[section]?.write);
 const canWrite = (section = "plots") => canEdit(section) && userRoles().some((role) => WRITE_ROLES.includes(role));
 const canDelete = () => canEdit("shipments") && userRoles().some((role) => ADMIN_ROLES.includes(role));
 const normalizePartnerType = (value) => String(value ?? "").trim().toUpperCase();
+const SHIPMENT_PARTNER_SELECTION_LIMIT = 10;
 const partnerLabel = (type) => {
   const normalized = normalizePartnerType(type);
   if (normalized === "C") return "Kunde";
@@ -187,6 +188,67 @@ const partnerLabel = (type) => {
   if (normalized === "P") return "Produzent";
   return "—";
 };
+const SHIPMENT_PARTNER_FIELD_DEFINITIONS = [
+  { key: "name", labelKey: "prod.common.name", fallback: "Name", getValue: (partner) => partner.name },
+  { key: "type", labelKey: "prod.common.type", fallback: "Type", getValue: (partner) => partnerLabel(partner.type) },
+  { key: "region", labelKey: "prod.f.region", fallback: "Region", getValue: (partner) => partner.region },
+  { key: "tradingName", labelKey: "prod.f.tradingName", fallback: "Trading name", getValue: (partner) => partner.tradingName },
+  { key: "registrationNumber", labelKey: "prod.f.registrationNumber", fallback: "Registration number", getValue: (partner) => partner.registrationNumber },
+  { key: "taxId", labelKey: "prod.f.taxId", fallback: "Tax ID", getValue: (partner) => partner.taxId },
+  { key: "countryCode", labelKey: "prod.shipment.originCountry", fallback: "Country", getValue: (partner) => partner.countryCode },
+  { key: "streetAddress", labelKey: "prod.f.address", fallback: "Address", getValue: (partner) => partner.streetAddress },
+  { key: "city", labelKey: "prod.shipment.destination", fallback: "City", getValue: (partner) => partner.city },
+  { key: "postalCode", labelKey: "prod.partner.postalCode", fallback: "Postal code", getValue: (partner) => partner.postalCode },
+  { key: "contactName", labelKey: "prod.f.contactName", fallback: "Contact person", getValue: (partner) => partner.contactName },
+  { key: "contactEmail", labelKey: "prod.f.email", fallback: "Email", getValue: (partner) => partner.contactEmail },
+  { key: "contactPhone", labelKey: "prod.f.phone", fallback: "Phone", getValue: (partner) => partner.contactPhone },
+  { key: "website", labelKey: "prod.f.website", fallback: "Website", getValue: (partner) => partner.website },
+];
+const SHIPMENT_PARTNER_DEFAULT_FIELDS = ["name", "type", "region", "contactName", "contactPhone", "contactEmail"];
+const shipmentPartnerSelectorState = {
+  partners: [],
+  selectedIds: new Set(),
+  visibleFieldKeys: new Set(SHIPMENT_PARTNER_DEFAULT_FIELDS),
+  query: "",
+};
+const shipmentPartnerProfileStorageKey = () => {
+  const orgId = state.organizationId || state.organization?.id || "org";
+  const userId = state.user?.id || state.user?.email || "user";
+  return `tracehub.shipment.partnerFields.${orgId}.${userId}`;
+};
+const loadShipmentPartnerFieldProfile = () => {
+  try {
+    const raw = localStorage.getItem(shipmentPartnerProfileStorageKey());
+    if (!raw) return new Set(SHIPMENT_PARTNER_DEFAULT_FIELDS);
+    const values = JSON.parse(raw);
+    if (!Array.isArray(values)) return new Set(SHIPMENT_PARTNER_DEFAULT_FIELDS);
+    const allowed = new Set(SHIPMENT_PARTNER_FIELD_DEFINITIONS.map((entry) => entry.key));
+    const picked = values.filter((value) => allowed.has(value));
+    return new Set(picked.length ? picked : SHIPMENT_PARTNER_DEFAULT_FIELDS);
+  } catch {
+    return new Set(SHIPMENT_PARTNER_DEFAULT_FIELDS);
+  }
+};
+const saveShipmentPartnerFieldProfile = () => {
+  const orderedKeys = SHIPMENT_PARTNER_FIELD_DEFINITIONS
+    .map((entry) => entry.key)
+    .filter((key) => shipmentPartnerSelectorState.visibleFieldKeys.has(key));
+  localStorage.setItem(shipmentPartnerProfileStorageKey(), JSON.stringify(orderedKeys));
+};
+const shipmentPartnerFieldLabel = (definition) => {
+  if (!definition.labelKey) return definition.fallback;
+  const text = t(definition.labelKey);
+  return text === definition.labelKey ? definition.fallback : text;
+};
+const shipmentPartnerFieldValue = (definition, partner) => {
+  const raw = definition.getValue(partner);
+  return raw == null || raw === "" ? "—" : String(raw);
+};
+const shipmentPartnerSearchText = (partner) => SHIPMENT_PARTNER_FIELD_DEFINITIONS
+  .map((definition) => shipmentPartnerFieldValue(definition, partner))
+  .join(" ")
+  .toLowerCase();
+const partnerLevelText = (partner) => `${partner.position} von ${partner.total}`;
 const productName = (product) => {
   const names = product?.name ?? {};
   return names[state.language] || names.de || names.en || Object.values(names)[0] || "—";
@@ -2229,17 +2291,24 @@ function renderShipments() {
       .reduce((sum, item) => sum + Number(item.quantityKg || 0), 0);
     return relationalTotal > 0 ? relationalTotal : Number(shipment.quantityKg || 0);
   };
+  const partnerIcon = (shipment) => {
+    const partners = shipment.partners || [];
+    if (!partners.length) return "—";
+    const label = t("prod.shipment.openPartners", { n: String(partners.length) });
+    return `<button type="button" class="link-button shipment-partner-icon" data-partners="${shipment.id}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">👥 ${escapeHtml(String(partners.length))}</button>`;
+  };
   $("#shipments-body").innerHTML = state.shipments.length
     ? state.shipments.map((shipment) => `
         <tr data-detail="shipment" data-id="${escapeHtml(shipment.id)}" tabindex="0">
           <td><strong>${escapeHtml(shipment.reference)}</strong><small>${escapeHtml(formatDate(shipment.expectedArrival))}</small></td>
           <td>${escapeHtml(summarizedProducts(shipment))}</td>
           <td>${formatNumber(totalQuantity(shipment))} kg</td>
+          <td>${escapeHtml(String(shipment.levels ?? (shipment.partners?.length ?? 0)))}</td>
           <td>${escapeHtml([shipment.originRegion, shipment.originCountry].filter(Boolean).join(", ") || "—")}</td>
-          <td><button type="button" class="btn ghost" data-levels="${shipment.id}">${escapeHtml(String(shipment.levels ?? 0))}</button></td>
+          <td>${partnerIcon(shipment)}</td>
           <td>${statusBadge(shipment.status)}</td>
         </tr>`).join("")
-    : emptyRow(6, "prod.shipment.empty");
+    : emptyRow(7, "prod.shipment.empty");
 
   const productsBody = $("#shipment-products-body");
   if (productsBody) {
@@ -2247,8 +2316,8 @@ function renderShipments() {
       ? state.products.map((product) => `
           <tr>
             <td><strong>${escapeHtml(productName(product))}</strong></td>
-            <td>${escapeHtml(labelFor("prod.product.type", product.type))}</td>
-            <td>${escapeHtml(product.legalRequirement ? "Yes" : "No")}</td>
+            <td>${escapeHtml(labelFor("prod.product.type", product.productType))}</td>
+            <td>${escapeHtml(t(product.legalRequirement ? "prod.common.yes" : "prod.common.no"))}</td>
             <td>${product.weight == null ? "—" : `${formatNumber(product.weight)} kg`}</td>
             <td>${product.volume == null ? "—" : formatNumber(product.volume)}</td>
           </tr>`).join("")
@@ -2429,7 +2498,9 @@ function buildDetail(kind, id) {
     const partners = (s.partners || [])
       .map((partner) => `${partner.position} von ${partner.total} · ${partner.name} (${partnerLabel(partner.type)})`)
       .join(" · ");
-    const supplierNames = (s.suppliers || []).map((item) => item.name).join(", ");
+    const partnerNames = (s.partners || [])
+      .map((item) => `${item.name} (${partnerLabel(item.type)})`)
+      .join(", ");
     return {
       eyebrow: t("prod.detail.shipment"), title: s.reference,
       rows: [
@@ -2439,9 +2510,8 @@ function buildDetail(kind, id) {
         [t("shipment.quantity"), `${formatNumber(s.quantityKg)} kg`],
         [t("shipment.origin"), [s.originRegion, s.originCountry].filter(Boolean).join(", ")],
         [t("prod.shipment.customer"), s.customerName || "—"],
-        [t("prod.shipment.supplier"), supplierNames || s.supplierName],
-        ["Levels", String(s.levels ?? 0)],
-        ["Partner", partners || "—"],
+        [t("prod.shipment.partners"), partnerNames || partners || "—"],
+        [t("prod.shipment.levels"), String(s.levels ?? (s.partners?.length ?? 0))],
         [t("prod.shipment.destination"), s.destination],
         [t("prod.shipment.expectedArrival"), formatDate(s.expectedArrival)],
         [t("prod.shipment.notes"), s.notes],
@@ -2622,6 +2692,10 @@ function openShipmentForm(shipment = null) {
     customers.map((customer) =>
       `<option value="${escapeHtml(customer.id)}">${escapeHtml(customer.name)}</option>`).join("");
   const suppliers = state.dashboard.suppliers.filter((supplier) => normalizePartnerType(supplier.type) === "D");
+  shipmentPartnerSelectorState.partners = suppliers;
+  shipmentPartnerSelectorState.selectedIds = new Set();
+  shipmentPartnerSelectorState.visibleFieldKeys = loadShipmentPartnerFieldProfile();
+  shipmentPartnerSelectorState.query = "";
   $("#shipment-suppliers").innerHTML = suppliers.map((supplier) =>
     `<option value="${escapeHtml(supplier.id)}">${escapeHtml(supplier.name)}</option>`).join("");
   $("#shipment-status").innerHTML = SHIPMENT_STATUSES.map((status) =>
@@ -2641,12 +2715,11 @@ function openShipmentForm(shipment = null) {
       notes: shipment.notes,
     };
     for (const [name, value] of Object.entries(values)) form.elements[name].value = value;
-    const supplierIds = new Set(shipment.supplierIds ?? []);
-    [...$("#shipment-suppliers").options].forEach((option) => {
-      option.selected = supplierIds.has(option.value);
-    });
+    shipmentPartnerSelectorState.selectedIds = new Set(shipment.supplierIds ?? []);
     (shipment.products || []).forEach((product) => rowsContainer.append(createProductRow(product)));
   }
+  syncShipmentSuppliersSelect();
+  renderShipmentPartnerSelector();
   if (!rowsContainer.children.length) rowsContainer.append(createProductRow());
   $("#shipment-form-status").textContent = "";
   $$("dialog[open]").forEach((dialog) => dialog.close());
@@ -2663,7 +2736,7 @@ $("#shipment-form").addEventListener("submit", async (event) => {
       quantityKg: Number(row.querySelector('[name="productQuantityKg"]').value),
     }))
     .filter((item) => item.productId && Number.isFinite(item.quantityKg) && item.quantityKg > 0);
-  const supplierIds = [...$("#shipment-suppliers").selectedOptions].map((option) => option.value);
+  const supplierIds = [...shipmentPartnerSelectorState.selectedIds];
   const payload = {
     reference: String(data.get("reference")).trim(),
     hsCode: String(data.get("hsCode")).trim(),
@@ -2680,6 +2753,10 @@ $("#shipment-form").addEventListener("submit", async (event) => {
   const status = $("#shipment-form-status");
   if (!payload.customerId || !payload.supplierIds.length || !payload.products.length) {
     status.textContent = t("prod.common.required");
+    return;
+  }
+  if (payload.supplierIds.length > SHIPMENT_PARTNER_SELECTION_LIMIT) {
+    status.textContent = t("prod.shipment.partnerLimit", { n: String(SHIPMENT_PARTNER_SELECTION_LIMIT) });
     return;
   }
   const submit = form.querySelector('[type="submit"]');
@@ -2731,12 +2808,70 @@ function openShipmentPartners(shipmentId) {
   const shipment = state.shipments.find((item) => item.id === shipmentId);
   if (!shipment) return;
   const partners = shipment.partners || [];
+  $("#shipment-partners-title").textContent = t("prod.shipment.partners");
+  const eyebrow = $("#shipment-partners-eyebrow");
+  if (eyebrow) eyebrow.textContent = t("prod.shipment.levels");
   $("#shipment-partners-body").innerHTML = partners.length
     ? partners.map((partner) => `
-      <li><strong>${escapeHtml(`${partner.position} von ${partner.total}`)}</strong> · ${escapeHtml(partner.name)} · ${escapeHtml(partnerLabel(partner.type))}</li>`).join("")
+      <li><strong>${escapeHtml(partnerLevelText(partner))}</strong> · ${escapeHtml(partner.name)} · ${escapeHtml(partnerLabel(partner.type))}</li>`).join("")
     : `<li>${escapeHtml("—")}</li>`;
   $$("dialog[open]").forEach((dialog) => dialog.close());
   $("#shipment-partners-dialog").showModal();
+}
+
+function syncShipmentSuppliersSelect() {
+  const options = [...$("#shipment-suppliers").options];
+  options.forEach((option) => { option.selected = shipmentPartnerSelectorState.selectedIds.has(option.value); });
+}
+
+function renderShipmentPartnerSelector() {
+  const query = shipmentPartnerSelectorState.query.trim().toLowerCase();
+  const visibleFields = SHIPMENT_PARTNER_FIELD_DEFINITIONS
+    .filter((definition) => shipmentPartnerSelectorState.visibleFieldKeys.has(definition.key));
+  const filteredPartners = shipmentPartnerSelectorState.partners.filter((partner) => {
+    if (!query) return true;
+    return shipmentPartnerSearchText(partner).includes(query);
+  });
+  const fieldContainer = $("#shipment-partner-field-options");
+  if (fieldContainer) {
+    fieldContainer.innerHTML = SHIPMENT_PARTNER_FIELD_DEFINITIONS.map((definition) => `
+      <label class="partner-field-option">
+        <input type="checkbox" value="${escapeHtml(definition.key)}"${shipmentPartnerSelectorState.visibleFieldKeys.has(definition.key) ? " checked" : ""}>
+        <span>${escapeHtml(shipmentPartnerFieldLabel(definition))}</span>
+      </label>`).join("");
+  }
+  const selectedCount = shipmentPartnerSelectorState.selectedIds.size;
+  const summary = $("#shipment-partner-summary");
+  if (summary) {
+    summary.textContent = t("prod.shipment.partnerSummary", {
+      selected: String(selectedCount),
+      total: String(SHIPMENT_PARTNER_SELECTION_LIMIT),
+    });
+  }
+  $("#shipment-partner-list").innerHTML = filteredPartners.length
+    ? filteredPartners.map((partner) => {
+      const selected = shipmentPartnerSelectorState.selectedIds.has(partner.id);
+      const disableUnchecked = !selected && selectedCount >= SHIPMENT_PARTNER_SELECTION_LIMIT;
+      const details = visibleFields
+        .filter((definition) => definition.key !== "name")
+        .map((definition) => {
+          const value = shipmentPartnerFieldValue(definition, partner);
+          if (value === "—") return null;
+          return `<span><strong>${escapeHtml(shipmentPartnerFieldLabel(definition))}:</strong> ${escapeHtml(value)}</span>`;
+        })
+        .filter(Boolean)
+        .join(" · ");
+      return `
+        <label class="partner-option">
+          <input type="checkbox" data-partner-id="${escapeHtml(partner.id)}"${selected ? " checked" : ""}${disableUnchecked ? " disabled" : ""}>
+          <div>
+            <strong>${escapeHtml(partner.name || "—")}</strong>
+            <small>${details || escapeHtml(partnerLabel(partner.type))}</small>
+          </div>
+        </label>`;
+    }).join("")
+    : `<p class="muted">${escapeHtml(t("prod.shipment.partnerNoMatch"))}</p>`;
+  syncShipmentSuppliersSelect();
 }
 
 $("#new-shipment-button").addEventListener("click", () => openShipmentForm());
@@ -2766,6 +2901,41 @@ $("#shipment-product-rows").addEventListener("click", (event) => {
   const rows = $$("[data-product-row]", $("#shipment-product-rows"));
   if (rows.length <= 1) return;
   button.closest("[data-product-row]")?.remove();
+});
+$("#shipment-partner-search")?.addEventListener("input", (event) => {
+  shipmentPartnerSelectorState.query = String(event.target.value || "");
+  renderShipmentPartnerSelector();
+});
+$("#shipment-partner-field-options")?.addEventListener("change", (event) => {
+  const target = event.target.closest("input[type='checkbox'][value]");
+  if (!target) return;
+  if (target.checked) shipmentPartnerSelectorState.visibleFieldKeys.add(target.value);
+  else shipmentPartnerSelectorState.visibleFieldKeys.delete(target.value);
+  if (!shipmentPartnerSelectorState.visibleFieldKeys.size) {
+    shipmentPartnerSelectorState.visibleFieldKeys.add(SHIPMENT_PARTNER_DEFAULT_FIELDS[0]);
+  }
+  renderShipmentPartnerSelector();
+});
+$("#shipment-partner-save-profile")?.addEventListener("click", () => {
+  saveShipmentPartnerFieldProfile();
+  showToast(t("prod.shipment.partnerProfileSaved"));
+});
+$("#shipment-partner-toggle-fields")?.addEventListener("click", () => {
+  const panel = $("#shipment-partner-field-panel");
+  if (!panel) return;
+  panel.hidden = !panel.hidden;
+});
+$("#shipment-partner-list")?.addEventListener("change", (event) => {
+  const input = event.target.closest("input[data-partner-id]");
+  if (!input) return;
+  const partnerId = input.dataset.partnerId;
+  if (!partnerId) return;
+  if (input.checked) shipmentPartnerSelectorState.selectedIds.add(partnerId);
+  else shipmentPartnerSelectorState.selectedIds.delete(partnerId);
+  if (shipmentPartnerSelectorState.selectedIds.size > SHIPMENT_PARTNER_SELECTION_LIMIT) {
+    shipmentPartnerSelectorState.selectedIds.delete(partnerId);
+  }
+  renderShipmentPartnerSelector();
 });
 $("#shipment-partners-close")?.addEventListener("click", () => $("#shipment-partners-dialog").close());
 
@@ -2993,6 +3163,36 @@ function applyAccessVisibility() {
     element.hidden = !canRead(section);
   });
   $$(".view").forEach((view) => { view.hidden = !canRead(view.id); });
+  syncNavFoldersVisibility();
+}
+
+function setNavFolderExpanded(folder, expanded) {
+  const toggle = $(".nav-folder-toggle", folder);
+  const content = $(".nav-folder-content", folder);
+  if (!toggle || !content) return;
+  toggle.setAttribute("aria-expanded", String(expanded));
+  content.hidden = !expanded;
+}
+
+function setupNavFolders() {
+  $$("[data-nav-folder]").forEach((folder, index) => {
+    const toggle = $(".nav-folder-toggle", folder);
+    const content = $(".nav-folder-content", folder);
+    if (!toggle || !content) return;
+    if (!content.id) content.id = `nav-folder-${index + 1}`;
+    toggle.setAttribute("aria-controls", content.id);
+    setNavFolderExpanded(folder, false);
+  });
+}
+
+function syncNavFoldersVisibility() {
+  $$("[data-nav-folder]").forEach((folder) => {
+    const content = $(".nav-folder-content", folder);
+    if (!content) return;
+    const hasVisibleEntry = !!content.querySelector(".nav-link:not([hidden]), .nav-link-button:not([hidden]), [data-account-action]:not([hidden]), #org-nav-dynamic > *:not([hidden]), [data-nav-folder]:not([hidden])");
+    folder.hidden = !hasVisibleEntry;
+    if (!hasVisibleEntry) setNavFolderExpanded(folder, false);
+  });
 }
 
 function goTo(viewId, scrollSelector) {
@@ -3206,9 +3406,9 @@ document.addEventListener("click", (event) => {
     else openPlotTab(plotTab.dataset.plotTab);
     return;
   }
-  const levelsButton = event.target.closest("[data-levels]");
-  if (levelsButton) {
-    openShipmentPartners(levelsButton.dataset.levels);
+  const partnersButton = event.target.closest("[data-partners]");
+  if (partnersButton) {
+    openShipmentPartners(partnersButton.dataset.partners);
     return;
   }
   const row = event.target.closest("[data-detail]");
@@ -3269,10 +3469,10 @@ document.addEventListener("keydown", (event) => {
     openPlotTab(plotRow.dataset.plotTab);
     return;
   }
-  const levelsButton = event.target.closest?.("[data-levels]");
-  if (levelsButton) {
+  const partnersButton = event.target.closest?.("[data-partners]");
+  if (partnersButton) {
     event.preventDefault();
-    openShipmentPartners(levelsButton.dataset.levels);
+    openShipmentPartners(partnersButton.dataset.partners);
     return;
   }
   const row = event.target.closest?.("tr[data-detail], li[data-detail]");
@@ -3302,6 +3502,15 @@ $$(".nav-link, .brand").forEach((link) => {
       event.preventDefault();
       goTo(link.dataset.view);
     }
+  });
+});
+
+$$(".nav-folder-toggle").forEach((toggle) => {
+  toggle.addEventListener("click", () => {
+    const folder = toggle.closest("[data-nav-folder]");
+    if (!folder || folder.hidden) return;
+    const expanded = toggle.getAttribute("aria-expanded") !== "true";
+    setNavFolderExpanded(folder, expanded);
   });
 });
 
@@ -3342,6 +3551,7 @@ $("#tracehub-login-form").addEventListener("submit", async (event) => {
   }
 });
 
+setupNavFolders();
 setLayout(localStorage.getItem("sctracker.layout") ?? "command");
 setLanguage(state.language);
 initEditionSwitch("prod");

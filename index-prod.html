@@ -46,45 +46,76 @@
         <a class="nav-link active" href="#overview" data-view="overview">
           <span>01</span><span data-i18n="nav.overview">Überblick</span>
         </a>
-        <div class="nav-group">
-          <p class="nav-group-title" data-i18n="nav.group.masterData">Stammdaten</p>
-          <a class="nav-link" href="#shipments" data-goto="shipments" data-scroll="#shipment-products-anchor">
-            <span>02</span><span data-i18n="nav.products">Produkte</span>
-          </a>
-          <a class="nav-link" href="#suppliers" data-view="suppliers">
-            <span>03</span><span data-i18n="nav.suppliers">Lieferanten</span>
-          </a>
-          <a class="nav-link" href="#farmers" data-view="farmers">
-            <span>04</span><span data-i18n="nav.farmers">Farmer</span>
-          </a>
-        </div>
-        <div class="nav-group">
-          <p class="nav-group-title" data-i18n="nav.group.organization">Organisation</p>
-          <div id="org-nav-dynamic"></div>
-          <button class="nav-link nav-link-button" type="button" data-account-action="profile" data-goto="overview">
-            <span>07</span><span data-i18n="nav.profile">Profil</span>
+        <div class="nav-group nav-folder" data-nav-folder>
+          <button class="nav-group-title nav-folder-toggle" type="button" aria-expanded="false">
+            <span data-i18n="nav.group.masterData">Stammdaten</span>
+            <span class="nav-folder-caret" aria-hidden="true">▸</span>
           </button>
+          <div class="nav-folder-content" hidden>
+            <a class="nav-link" href="#shipments" data-goto="shipments" data-scroll="#shipment-products-anchor">
+              <span>02</span><span data-i18n="nav.products">Produkte</span>
+            </a>
+            <div class="nav-subfolder nav-folder" data-nav-folder>
+              <button class="nav-group-title nav-subfolder-toggle nav-folder-toggle" type="button" aria-expanded="false">
+                <span data-i18n="nav.partner">Partner</span>
+                <span class="nav-folder-caret" aria-hidden="true">▸</span>
+              </button>
+              <div class="nav-folder-content" hidden>
+                <a class="nav-link" href="#suppliers" data-view="suppliers">
+                  <span>03</span><span data-i18n="nav.suppliers">Lieferanten</span>
+                </a>
+                <a class="nav-link" href="#farmers" data-view="farmers">
+                  <span>04</span><span data-i18n="nav.farmers">Farmer</span>
+                </a>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="nav-group">
-          <p class="nav-group-title" data-i18n="nav.group.operation">Operation</p>
-          <a class="nav-link" href="#shipments" data-view="shipments">
-            <span>08</span><span data-i18n="nav.sales">Verkauf</span>
-          </a>
-          <a class="nav-link" href="#shipments" data-goto="shipments" data-scroll="#shipment-invoice-anchor">
-            <span>09</span><span data-i18n="nav.invoice">Invoice</span>
-          </a>
-          <a class="nav-link" href="#plots" data-view="plots">
-            <span>10</span><span data-i18n="nav.plots">Parzellen</span>
-          </a>
-          <a class="nav-link" href="#risk" data-view="risk">
-            <span>11</span><span data-i18n="nav.risk">Risiko & Evidenz</span>
-          </a>
-          <a class="nav-link" href="#dds" data-view="dds">
-            <span>12</span><span data-i18n="nav.dds">DDS</span>
-          </a>
-          <a class="nav-link" href="#guide" data-view="guide">
-            <span>13</span><span data-i18n="nav.guide">Anleitung</span>
-          </a>
+        <div class="nav-group nav-folder" data-nav-folder>
+          <button class="nav-group-title nav-folder-toggle" type="button" aria-expanded="false">
+            <span data-i18n="nav.group.organization">Organisation</span>
+            <span class="nav-folder-caret" aria-hidden="true">▸</span>
+          </button>
+          <div class="nav-folder-content" hidden>
+            <div id="org-nav-dynamic"></div>
+            <button class="nav-link nav-link-button" type="button" data-account-action="profile" data-goto="overview">
+              <span>07</span><span data-i18n="nav.profile">Profil</span>
+            </button>
+          </div>
+        </div>
+        <div class="nav-group nav-folder" data-nav-folder>
+          <button class="nav-group-title nav-folder-toggle" type="button" aria-expanded="false">
+            <span data-i18n="nav.group.operation">Operation</span>
+            <span class="nav-folder-caret" aria-hidden="true">▸</span>
+          </button>
+          <div class="nav-folder-content" hidden>
+            <div class="nav-subfolder nav-folder" data-nav-folder>
+              <button class="nav-group-title nav-subfolder-toggle nav-folder-toggle" type="button" aria-expanded="false">
+                <span data-i18n="nav.sales">Verkauf</span>
+                <span class="nav-folder-caret" aria-hidden="true">▸</span>
+              </button>
+              <div class="nav-folder-content" hidden>
+                <a class="nav-link" href="#shipments" data-view="shipments">
+                  <span>08</span><span data-i18n="nav.sales">Verkauf</span>
+                </a>
+                <a class="nav-link" href="#shipments" data-goto="shipments" data-scroll="#shipment-invoice-anchor">
+                  <span>09</span><span data-i18n="nav.invoice">Invoice</span>
+                </a>
+              </div>
+            </div>
+            <a class="nav-link" href="#plots" data-view="plots">
+              <span>10</span><span data-i18n="nav.plots">Parzellen</span>
+            </a>
+            <a class="nav-link" href="#risk" data-view="risk">
+              <span>11</span><span data-i18n="nav.risk">Risiko & Evidenz</span>
+            </a>
+            <a class="nav-link" href="#dds" data-view="dds">
+              <span>12</span><span data-i18n="nav.dds">DDS</span>
+            </a>
+            <a class="nav-link" href="#guide" data-view="guide">
+              <span>13</span><span data-i18n="nav.guide">Anleitung</span>
+            </a>
+          </div>
         </div>
       </nav>
 
@@ -529,9 +560,9 @@
                 <th data-i18n="shipment.shipment">Sendung</th>
                 <th data-i18n="shipment.product">Produkt</th>
                 <th data-i18n="shipment.quantity">Menge</th>
-                <th>Levels</th>
+                <th data-i18n="prod.shipment.levels">Levels</th>
                 <th data-i18n="shipment.origin">Herkunft</th>
-                <th data-i18n="prod.shipment.supplier">Lieferant</th>
+                <th data-i18n="prod.shipment.partners">Partner</th>
                 <th data-i18n="prod.common.status">Status</th>
               </tr>
             </thead>
@@ -754,10 +785,31 @@
       <div class="form-grid">
         <label><span data-i18n="prod.shipment.reference">Referenz</span>
           <input name="reference" required maxlength="80"></label>
-        <label><span>Kunde</span>
+        <label><span data-i18n="prod.shipment.customer">Kunde</span>
           <select name="customerId" id="shipment-customer" required></select></label>
-        <label><span data-i18n="prod.shipment.supplier">Lieferanten</span>
+        <label><span data-i18n="prod.shipment.partners">Partner</span>
           <select name="supplierIds" id="shipment-suppliers" multiple required></select></label>
+        <div class="form-wide shipment-partner-selector">
+          <div class="shipment-partner-selector-head">
+            <label>
+              <span data-i18n="prod.shipment.partnerSearch">Partner suchen</span>
+              <input id="shipment-partner-search" type="search" data-i18n-placeholder="prod.shipment.partnerSearchPlaceholder"
+                placeholder="Name, Region, Kontakt…" autocomplete="off">
+            </label>
+            <div class="shipment-partner-selector-actions">
+              <button type="button" class="secondary-button" id="shipment-partner-toggle-fields"
+                data-i18n="prod.shipment.partnerFields">Selektionsfelder</button>
+              <button type="button" class="secondary-button" id="shipment-partner-save-profile"
+                data-i18n="prod.shipment.partnerProfileSave">Profil speichern</button>
+            </div>
+          </div>
+          <p id="shipment-partner-summary" class="muted"></p>
+          <div id="shipment-partner-field-panel" class="shipment-partner-fields" hidden>
+            <p class="eyebrow" data-i18n="prod.shipment.partnerFieldsHint">Felder für Suche und Ansicht wählen</p>
+            <div id="shipment-partner-field-options" class="shipment-partner-field-options"></div>
+          </div>
+          <div id="shipment-partner-list" class="shipment-partner-list"></div>
+        </div>
         <label><span data-i18n="prod.shipment.hsCode">HS-Code</span>
           <input name="hsCode" maxlength="20" value="0901"></label>
         <label><span data-i18n="prod.shipment.originCountry">Herkunftsland</span>
@@ -790,8 +842,8 @@
   <dialog class="profile-dialog" id="shipment-partners-dialog" aria-labelledby="shipment-partners-title">
     <div class="profile-dialog-header">
       <div>
-        <p class="eyebrow">LEVELS</p>
-        <h2 id="shipment-partners-title">Partner</h2>
+        <p class="eyebrow" id="shipment-partners-eyebrow" data-i18n="prod.shipment.levels">LEVELS</p>
+        <h2 id="shipment-partners-title" data-i18n="prod.shipment.partners">Partner</h2>
       </div>
       <button class="dialog-close" type="button" data-dialog-close data-i18n-aria-label="prod.common.dialogClose"
         aria-label="Dialog schließen">×</button>
