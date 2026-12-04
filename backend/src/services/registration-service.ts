@@ -1,5 +1,4 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { FastifyBaseLogger } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { isSupportedCountry, parsePhoneNumberFromString } from "libphonenumber-js/max";
 import { z } from "zod";
@@ -10,6 +9,7 @@ import { AppError, conflict, notFound } from "../errors.js";
 import { hashOpaqueToken, hashPassword } from "../security.js";
 import { roles, type AuthContext, type Role } from "../types.js";
 import { sendAccountEmail } from "./mail-service.js";
+import type { ServiceLogger } from "./service-logger.js";
 import { assertRemainingAdministrator } from "./user-management-service.js";
 
 export const registrationSchema = z.object({
@@ -65,7 +65,7 @@ async function revokeAccess(client: PoolClient, userId: string, organizationId: 
   await client.query("UPDATE password_reset_tokens SET consumed_at=COALESCE(consumed_at,now()) WHERE user_id=$1", [userId]);
 }
 
-export function createRegistrationService(pool: Pool, config: AppConfig, logger?: Pick<FastifyBaseLogger, "error">) {
+export function createRegistrationService(pool: Pool, config: AppConfig, logger?: ServiceLogger) {
   // All lifecycle writes lock the organization before the registration/user, matching user administration.
   async function lock(client: PoolClient, id: string, organizationId?: string) {
     const snapshot = await queryOne<Registration>(client, "SELECT * FROM mobile_registrations WHERE id=$1", [id]);

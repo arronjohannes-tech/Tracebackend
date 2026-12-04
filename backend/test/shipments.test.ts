@@ -11,6 +11,10 @@ const organizationId = "b23815e3-8701-41bc-b0a4-168f07521dd5";
 const otherOrganizationId = "db72b4e9-436e-498b-b6ef-670909e65b2f";
 const userId = "c2314a55-b213-4dce-8754-f144cd93848a";
 const shipmentId = "37b69e74-9033-44eb-a833-cb0f8bb3fe94";
+const customerId = "b2278f8b-f789-4855-bf0f-1eb2a8eb11b2";
+const supplierId = "78f090ff-ab95-4d74-aeef-efaf4c673f77";
+const altSupplierId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const productId = "a22d1e4a-0ffc-43d0-a6dc-ec90f5af183f";
 const config: AppConfig = {
   NODE_ENV: "test",
   HOST: "127.0.0.1",
@@ -34,18 +38,50 @@ const row = (overrides: Record<string, unknown> = {}) => ({
   product: "Washed Arabica",
   hs_code: "0901",
   quantity_kg: "18500.000",
+  customer_id: customerId,
+  customer_name: "Customer C",
+  customer_type: "C",
   origin_country: "ET",
   origin_region: "Jimma",
-  supplier_id: null,
-  supplier_name: null,
+  supplier_id: supplierId,
+  supplier_name: "Supplier D",
   destination: "Hamburg",
   status: "planned",
   expected_arrival: "2026-12-18",
   notes: "",
+  suppliers: [{ id: supplierId, name: "Supplier D", type: "D", position: 1 }],
+  products: [{
+    productId,
+    name: "Washed Arabica",
+    shortText: "Arabica",
+    productType: "N",
+    weight: null,
+    volume: null,
+    legalRequirement: false,
+    legalRequirementName: "",
+    quantityKg: 18500,
+    position: 1,
+  }],
   created_at: new Date("2026-10-01T10:00:00.000Z"),
   updated_at: new Date("2026-10-01T10:00:00.000Z"),
   ...overrides,
 });
+
+function validShipmentPayload() {
+  return {
+    reference: " IMP-2026-0142 ",
+    hsCode: "0901",
+    customerId,
+    supplierIds: [supplierId],
+    products: [{ productId, quantityKg: 18500 }],
+    originCountry: "ET",
+    originRegion: "Jimma",
+    destination: "Hamburg",
+    status: "planned",
+    expectedArrival: "2026-12-18",
+    notes: "",
+  };
+}
 
 function fakePool(
   role: Role,
@@ -67,6 +103,22 @@ function fakePool(
       if (text.includes("INSERT INTO shipments")) return { rows: [{ id: shipmentId }], rowCount: 1 } as QueryResult;
       if (text.includes("UPDATE shipments")) return { rows: [{ id: shipmentId }], rowCount: 1 } as QueryResult;
       if (text.includes("DELETE FROM shipments")) return { rows: [{ id: shipmentId }], rowCount: 1 } as QueryResult;
+      if (text.includes("SELECT supplier_type FROM suppliers WHERE organization_id = $1 AND id = $2")) {
+        const id = values[1];
+        const valid = id === customerId;
+        return { rows: valid ? [{ supplier_type: "C" }] : [], rowCount: valid ? 1 : 0 } as QueryResult;
+      }
+      if (text.includes("SELECT id, supplier_type FROM suppliers")) {
+        const ids = values[1] as string[];
+        return { rows: ids.map((id) => ({ id, supplier_type: "D" })), rowCount: ids.length } as QueryResult;
+      }
+      if (text.includes("SELECT id FROM products WHERE organization_id = $1 AND id = ANY($2::uuid[])")) {
+        const ids = values[1] as string[];
+        return { rows: ids.map((id) => ({ id })), rowCount: ids.length } as QueryResult;
+      }
+      if (text.includes("FROM products WHERE organization_id = $1 AND id = $2")) {
+        return { rows: [{ name: "Washed Arabica" }], rowCount: 1 } as QueryResult;
+      }
       if (text.includes("FROM shipments WHERE organization_id")) {
         return { rows: [{ id: shipmentId }], rowCount: 1 } as QueryResult;
       }
@@ -76,7 +128,24 @@ function fakePool(
       if (text.includes("FROM shipments s")) {
         const wantsUpdate = calls.some((call) => call.text.includes("UPDATE shipments"));
         return {
-          rows: [row(wantsUpdate ? { status: "arrived", quantity_kg: "20000.000" } : {})],
+          rows: [row(wantsUpdate
+            ? {
+              status: "arrived",
+              quantity_kg: "20000.000",
+              products: [{
+                productId,
+                name: "Washed Arabica",
+                shortText: "Arabica",
+                productType: "N",
+                weight: null,
+                volume: null,
+                legalRequirement: false,
+                legalRequirementName: "",
+                quantityKg: 20000,
+                position: 1,
+              }],
+            }
+            : {})],
           rowCount: 1,
         } as QueryResult;
       }
@@ -127,22 +196,23 @@ test("shipments are created with validated, tenant-scoped data", async () => {
   const { response, calls } = await request("org_admin", {
     method: "POST",
     url: "/api/v1/shipments",
-    payload: { reference: " IMP-2026-0142 ", quantityKg: 18500, destination: "Hamburg", expectedArrival: "2026-12-18" },
+    payload: validShipmentPayload(),
   });
   assert.equal(response.statusCode, 201);
   const insert = calls.find((call) => call.text.includes("INSERT INTO shipments"));
   assert.ok(insert);
   assert.equal(insert.values[0], organizationId);
   assert.equal(insert.values[1], "IMP-2026-0142");
+  assert.equal(insert.values[8], customerId);
   assert.ok(calls.some((call) => call.text.includes("INSERT INTO audit_logs")));
 });
 
 test("shipment validation rejects bad quantities and dates", async () => {
   for (const payload of [
-    { reference: "X", quantityKg: 0 },
-    { reference: "", quantityKg: 5 },
-    { reference: "X", quantityKg: 5, expectedArrival: "2026-02-31" },
-    { reference: "X", quantityKg: 5, status: "lost" },
+    { ...validShipmentPayload(), products: [{ productId, quantityKg: 0 }] },
+    { ...validShipmentPayload(), reference: "" },
+    { ...validShipmentPayload(), expectedArrival: "2026-02-31" },
+    { ...validShipmentPayload(), status: "lost" },
   ]) {
     const { response } = await request("org_admin", { method: "POST", url: "/api/v1/shipments", payload });
     assert.equal(response.statusCode, 400, JSON.stringify(payload));
@@ -154,13 +224,13 @@ test("shipments can be updated partially and merge existing values", async () =>
   const { response, calls } = await request("reviewer", {
     method: "PATCH",
     url: `/api/v1/shipments/${shipmentId}`,
-    payload: { status: "arrived", quantityKg: 20000 },
+    payload: { status: "arrived", products: [{ productId, quantityKg: 20000 }] },
   });
   assert.equal(response.statusCode, 200);
   const update = calls.find((call) => call.text.includes("UPDATE shipments"));
   assert.ok(update);
   assert.equal(update.values[2], "IMP-2026-0142");
-  assert.equal(update.values[10], "arrived");
+  assert.equal(update.values[11], "arrived");
   const empty = await request("reviewer", { method: "PATCH", url: `/api/v1/shipments/${shipmentId}`, payload: {} });
   assert.equal(empty.response.statusCode, 400);
 });
@@ -169,7 +239,7 @@ test("a shipment linked to a plot cannot be changed to a different supplier", as
   const { response } = await request("reviewer", {
     method: "PATCH",
     url: `/api/v1/shipments/${shipmentId}`,
-    payload: { supplierId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+    payload: { supplierIds: [altSupplierId] },
   }, true);
   assert.equal(response.statusCode, 409);
   assert.equal(response.json().error.code, "SHIPMENT_SUPPLIER_MISMATCH");
@@ -186,7 +256,7 @@ test("only administrators may delete shipments", async () => {
 test("read-only roles cannot create shipments", async () => {
   for (const role of ["field_agent", "auditor"] as const) {
     const { response } = await request(role, {
-      method: "POST", url: "/api/v1/shipments", payload: { reference: "X", quantityKg: 5 },
+      method: "POST", url: "/api/v1/shipments", payload: validShipmentPayload(),
     });
     assert.equal(response.statusCode, 403, role);
   }

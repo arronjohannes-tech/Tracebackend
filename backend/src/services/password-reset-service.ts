@@ -1,12 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Pool } from "pg";
-import type { FastifyBaseLogger } from "fastify";
 import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import { queryMany, queryOne, withContext } from "../db.js";
 import { AppError } from "../errors.js";
 import { hashOpaqueToken, hashPassword } from "../security.js";
 import { sendAccountEmail } from "./mail-service.js";
+import type { ServiceLogger } from "./service-logger.js";
 
 const mailUnavailable = () =>
   new AppError(503, "MAIL_UNAVAILABLE", "Password reset email is temporarily unavailable. Please try again later.");
@@ -33,7 +33,7 @@ async function sendResetEmail(
   resendApiKey: string,
   fromEmail: string,
   frontendBaseUrl: string,
-  logger?: Pick<FastifyBaseLogger, "error">,
+  logger?: ServiceLogger,
 ): Promise<void> {
   const resetUrl = new URL("/index-prod.html", frontendBaseUrl);
   resetUrl.hash = `reset-password?token=${encodeURIComponent(recipient.token)}`;
@@ -48,7 +48,7 @@ async function sendResetEmail(
   }
 }
 
-export function createPasswordResetService(pool: Pool, config: AppConfig, logger?: Pick<FastifyBaseLogger, "error">) {
+export function createPasswordResetService(pool: Pool, config: AppConfig, logger?: ServiceLogger) {
   return {
     async requestReset(email: string, organizationSlug?: string) {
       const resendApiKey = config.RESEND_API_KEY;

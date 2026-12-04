@@ -1,11 +1,11 @@
-import type { FastifyBaseLogger } from "fastify";
 import type { AppConfig } from "../config.js";
 import { AppError } from "../errors.js";
+import type { ServiceLogger } from "./service-logger.js";
 
 export async function sendAccountEmail(
   config: Pick<AppConfig, "RESEND_API_KEY" | "INVITATION_FROM_EMAIL">,
   mail: { id: string; to: string; subject: string; text: string },
-  logger?: Pick<FastifyBaseLogger, "error">,
+  logger?: ServiceLogger,
 ): Promise<void> {
   const fail = (mailFailure: string, providerStatus?: number): never => {
     logger?.error({ mailFailure, ...(providerStatus === undefined ? {} : { providerStatus }) }, "Account email delivery failed");
