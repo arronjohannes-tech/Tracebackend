@@ -3492,6 +3492,27 @@ td small.plot-updated {
   gap: 12px;
 }
 
+#charge-notification-head .detail-list {
+  margin-bottom: 12px;
+}
+
+#charge-notification-list li.charge-notification-item {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--dialog-line);
+  border-radius: 6px;
+  background: var(--dialog-cell);
+}
+
+#charge-notification-list li.charge-notification-item > strong {
+  display: block;
+  margin-bottom: 8px;
+}
+
+#charge-notification-list .detail-list {
+  margin-bottom: 0;
+}
+
 .link-button {
   padding: 0;
   border: 0;

@@ -101,19 +101,22 @@
                 <a class="nav-link" href="#shipments" data-goto="shipments" data-scroll="#shipment-invoice-anchor">
                   <span>09</span><span data-i18n="nav.invoice">Invoice</span>
                 </a>
+                <a class="nav-link" href="#charges" data-view="charges">
+                  <span>10</span><span data-i18n="nav.charges">Chargen</span>
+                </a>
               </div>
             </div>
             <a class="nav-link" href="#plots" data-view="plots">
-              <span>10</span><span data-i18n="nav.plots">Parzellen</span>
+              <span>11</span><span data-i18n="nav.plots">Parzellen</span>
             </a>
             <a class="nav-link" href="#risk" data-view="risk">
-              <span>11</span><span data-i18n="nav.risk">Risiko & Evidenz</span>
+              <span>12</span><span data-i18n="nav.risk">Risiko & Evidenz</span>
             </a>
             <a class="nav-link" href="#dds" data-view="dds">
-              <span>12</span><span data-i18n="nav.dds">DDS</span>
+              <span>13</span><span data-i18n="nav.dds">DDS</span>
             </a>
             <a class="nav-link" href="#guide" data-view="guide">
-              <span>13</span><span data-i18n="nav.guide">Anleitung</span>
+              <span>14</span><span data-i18n="nav.guide">Anleitung</span>
             </a>
           </div>
         </div>
@@ -600,6 +603,31 @@
         </article>
       </section>
 
+      <section class="view" id="charges" data-title-key="title.charges">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow" data-i18n="charge.eyebrow">CHARGENPLANUNG</p>
+            <h2 data-i18n="charge.title">Chargen</h2>
+            <p data-i18n="charge.description">Chargen werden aus Sendungsmengen, Produzenten und Farmbezug abgeleitet.</p>
+          </div>
+        </div>
+        <div class="panel table-panel">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="shipment.shipment">Sendung</th>
+                <th data-i18n="charge.total">Charge gesamt (kg)</th>
+                <th data-i18n="charge.count">Chargen</th>
+                <th data-i18n="prod.common.status">Status</th>
+                <th data-i18n="prod.common.updated">Aktualisiert</th>
+                <th data-i18n="prod.access.actions">Aktionen</th>
+              </tr>
+            </thead>
+            <tbody id="charges-body"></tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="view" id="risk" data-title-key="title.risk">
         <div class="section-intro">
           <div>
@@ -1005,6 +1033,77 @@
     </div>
   </dialog>
 
+  <dialog class="profile-dialog wide" id="charge-assignment-dialog" aria-labelledby="charge-assignment-title">
+    <div class="profile-dialog-header">
+      <div>
+        <p class="eyebrow" data-i18n="charge.eyebrow">CHARGENPLANUNG</p>
+        <h2 id="charge-assignment-title" data-i18n="charge.assignment.header">Charge-Zuweisung</h2>
+      </div>
+      <button class="dialog-close" type="button" data-dialog-close data-i18n-aria-label="prod.common.dialogClose"
+        aria-label="Dialog schließen">×</button>
+    </div>
+    <div class="table-panel">
+      <table>
+        <thead>
+          <tr>
+            <th data-i18n="prod.shipment.producer">Produzent</th>
+            <th data-i18n="prod.shipment.farm">Farm</th>
+            <th data-i18n="prod.shipment.quantityKg">Menge (kg)</th>
+            <th data-i18n="prod.common.status">Status</th>
+            <th data-i18n="charge.assignment.agent">Agent</th>
+            <th data-i18n="charge.assignment.group">Agentengruppe</th>
+            <th data-i18n="prod.access.actions">Aktionen</th>
+          </tr>
+        </thead>
+        <tbody id="charge-assignment-body"></tbody>
+      </table>
+    </div>
+    <datalist id="charge-group-options"></datalist>
+    <p class="form-status" id="charge-assignment-status" role="status" aria-live="polite"></p>
+    <div class="invite-actions">
+      <button type="button" class="primary-button" data-dialog-close data-i18n="prod.common.close">Schließen</button>
+    </div>
+  </dialog>
+
+  <dialog class="profile-dialog" id="charge-warning-dialog" aria-labelledby="charge-warning-title">
+    <div class="profile-dialog-header">
+      <div>
+        <p class="eyebrow" data-i18n="charge.eyebrow">CHARGENPLANUNG</p>
+        <h2 id="charge-warning-title" data-i18n="charge.warning.header">Warnungen bei Chargenerstellung</h2>
+      </div>
+      <button class="dialog-close" type="button" data-dialog-close data-i18n-aria-label="prod.common.dialogClose"
+        aria-label="Dialog schließen">×</button>
+    </div>
+    <p class="dialog-text" data-i18n="charge.warning.description">Bitte prüfe die Hinweise und entscheide, ob die Chargen trotzdem erstellt werden sollen.</p>
+    <ul class="plain-list" id="charge-warning-list"></ul>
+    <p class="form-status" id="charge-warning-status" role="status" aria-live="polite"></p>
+    <div class="invite-actions">
+      <button type="button" class="secondary-button" data-dialog-close data-i18n="prod.common.cancel">Abbrechen</button>
+      <button type="button" class="primary-button" id="charge-warning-confirm" data-i18n="charge.warning.confirm">Trotzdem erstellen</button>
+    </div>
+  </dialog>
+
+  <dialog class="profile-dialog" id="charge-notification-dialog" aria-labelledby="charge-notification-title">
+    <div class="profile-dialog-header">
+      <div>
+        <p class="eyebrow" data-i18n="charge.eyebrow">CHARGENPLANUNG</p>
+        <h2 id="charge-notification-title" data-i18n="charge.notification.header">Neue Aufträge</h2>
+      </div>
+      <button class="dialog-close" type="button" data-dialog-close data-i18n-aria-label="prod.common.dialogClose"
+        aria-label="Dialog schließen">×</button>
+    </div>
+    <p class="dialog-text" data-i18n="charge.notification.description">Ihnen wurden neue Charge-Aufträge zugewiesen.</p>
+    <div class="dialog-text" id="charge-notification-head"></div>
+    <ul class="plain-list" id="charge-notification-list"></ul>
+    <p class="form-status" id="charge-notification-status" role="status" aria-live="polite"></p>
+    <div class="invite-actions">
+      <button type="button" class="primary-button" id="charge-notification-ok">
+        <span aria-hidden="true">✓</span>
+        <span data-i18n="charge.notification.ok">OK</span>
+      </button>
+    </div>
+  </dialog>
+
   <dialog class="profile-dialog" id="invite-supplier-dialog" aria-labelledby="invite-supplier-title">
     <div class="profile-dialog-header">
       <div>
@@ -1031,7 +1130,7 @@
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app-prod.js?v=10"></script>
+  <script type="module" src="app-prod.js?v=12"></script>
 </body>
 
 </html>

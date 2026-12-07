@@ -18,6 +18,7 @@ import { registerEudrAssessmentRoutes } from "./controllers/eudr-assessment-cont
 import { registerDashboardRoutes } from "./controllers/dashboard-controller.js";
 import { registerFarmerRoutes } from "./controllers/farmer-controller.js";
 import { registerShipmentRoutes } from "./controllers/shipment-controller.js";
+import { registerChargeRoutes } from "./controllers/charge-controller.js";
 import { registerCopernicusRoutes } from "./controllers/copernicus-controller.js";
 import { registerPlotRoutes } from "./controllers/plot-controller.js";
 import { registerRoleRoutes } from "./controllers/role-controller.js";
@@ -117,6 +118,7 @@ export async function buildApp(config: AppConfig, pool: Pool): Promise<FastifyIn
   await registerAuthRoutes(app, pool, config, authenticate);
   await registerDashboardRoutes(app, pool, config, authenticate);
   await registerShipmentRoutes(app, pool, config, authenticate);
+  await registerChargeRoutes(app, pool, config, authenticate);
   await registerFarmerRoutes(app, pool, config, authenticate);
   await registerPlotRoutes(app, pool, config, authenticate);
   await registerAdminRoutes(app, pool, config, authenticate);

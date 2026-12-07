@@ -40,7 +40,7 @@ test("plot sync rejects a shipment when its supplier does not match the plot sup
     async query(text: string): Promise<QueryResult> {
       if (text.includes("FROM plots")) return { rows: [], rowCount: 0 } as unknown as QueryResult;
       if (text.includes("FROM shipments")) {
-        return { rows: [{ supplier_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }], rowCount: 1 } as unknown as QueryResult;
+        return { rows: [{ supplier_matches: false }], rowCount: 1 } as unknown as QueryResult;
       }
       if (text.includes("INSERT INTO plots")) insertedPlot = true;
       return { rows: [], rowCount: 0 } as unknown as QueryResult;
@@ -58,6 +58,47 @@ test("plot sync rejects a shipment when its supplier does not match the plot sup
     (error) => error instanceof AppError && error.code === "SHIPMENT_SUPPLIER_MISMATCH",
   );
   assert.equal(insertedPlot, false);
+});
+
+test("plot sync accepts a linked shipment partner, not only its first supplier", async () => {
+  const operation = linkedPlotOperation();
+  const insertReached = new Error("insert reached");
+  const client = {
+    async query(text: string, values: unknown[] = []): Promise<QueryResult> {
+      if (text.includes("FROM plots")) return { rows: [], rowCount: 0 } as unknown as QueryResult;
+      if (text.includes("FROM shipments")) {
+        assert.match(text, /FROM shipment_suppliers ss/);
+        assert.match(text, /ss\.organization_id = s\.organization_id/);
+        assert.deepEqual(values, [organizationId, shipmentId, supplierId]);
+        return { rows: [{ supplier_matches: true }], rowCount: 1 } as unknown as QueryResult;
+      }
+      if (text.includes("INSERT INTO plots")) throw insertReached;
+      throw new Error(`Unexpected query: ${text}`);
+    },
+  } as unknown as PoolClient;
+
+  await assert.rejects(
+    applyPlot(client, organizationId, operation,
+      operation.payload.polygon as { type: "Polygon"; coordinates: number[][][] },
+      { geofenceStatus: "pending", localGeofenceResult: "pending" }),
+    (error) => error === insertReached,
+  );
+});
+
+test("plot sync rejects a shipment outside the organization", async () => {
+  const operation = linkedPlotOperation();
+  const client = {
+    async query(): Promise<QueryResult> {
+      return { rows: [], rowCount: 0 } as unknown as QueryResult;
+    },
+  } as unknown as PoolClient;
+
+  await assert.rejects(
+    applyPlot(client, organizationId, operation,
+      operation.payload.polygon as { type: "Polygon"; coordinates: number[][][] },
+      { geofenceStatus: "pending", localGeofenceResult: "pending" }),
+    (error) => error instanceof AppError && error.code === "SHIPMENT_NOT_AVAILABLE",
+  );
 });
 
 test("plot sync serialization includes an associated shipment id", () => {

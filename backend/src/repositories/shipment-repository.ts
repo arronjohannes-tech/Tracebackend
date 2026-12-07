@@ -14,6 +14,14 @@ export type ShipmentInput = {
         productId: string;
         quantityKg: number;
     }>;
+    producerAllocations: Array<{
+        producerId: string;
+        quantityKg: number;
+        farms: Array<{
+            farmName: string;
+            quantityKg: number;
+        }>;
+    }>;
     originCountry: string;
     originRegion: string;
     destination: string;
@@ -57,6 +65,17 @@ type ShipmentRow = {
         quantityKg: number;
         position: number;
     }> | null;
+    producer_allocations: Array<{
+        producerId: string;
+        producerName: string;
+        quantityKg: number;
+        position: number;
+        farms: Array<{
+            farmName: string;
+            quantityKg: number;
+            position: number;
+        }>;
+    }> | null;
     created_at: Date;
     updated_at: Date;
 };
@@ -67,7 +86,7 @@ const selectColumns = `
   s.origin_country, s.origin_region, s.supplier_id, sup.name AS supplier_name, s.destination, s.status,
   to_char(s.expected_arrival, 'YYYY-MM-DD') AS expected_arrival,
   s.notes, s.created_at, s.updated_at,
-  ss.suppliers, sp.products`;
+  ss.suppliers, sp.products, spa.producer_allocations`;
 const fromClause = `
   FROM shipments s
   LEFT JOIN suppliers sup ON sup.organization_id = s.organization_id AND sup.id = s.supplier_id
@@ -105,7 +124,34 @@ const fromClause = `
     FROM shipment_products rel
     JOIN products p ON p.organization_id = rel.organization_id AND p.id = rel.product_id
     WHERE rel.organization_id = s.organization_id AND rel.shipment_id = s.id
-  ) sp ON true`;
+  ) sp ON true
+  LEFT JOIN LATERAL (
+    SELECT jsonb_agg(
+      jsonb_build_object(
+        'producerId', pa.producer_id,
+        'producerName', su.name,
+        'quantityKg', pa.quantity_kg,
+        'position', pa.position,
+        'farms', COALESCE(fa.farms, '[]'::jsonb)
+      )
+      ORDER BY pa.position, pa.created_at
+    ) AS producer_allocations
+    FROM shipment_producer_allocations pa
+    JOIN suppliers su ON su.organization_id = pa.organization_id AND su.id = pa.producer_id
+    LEFT JOIN LATERAL (
+      SELECT jsonb_agg(
+        jsonb_build_object(
+          'farmName', farm.farm_name,
+          'quantityKg', farm.quantity_kg,
+          'position', farm.position
+        )
+        ORDER BY farm.position, farm.created_at
+      ) AS farms
+      FROM shipment_producer_farm_allocations farm
+      WHERE farm.organization_id = pa.organization_id AND farm.producer_allocation_id = pa.id
+    ) fa ON true
+    WHERE pa.organization_id = s.organization_id AND pa.shipment_id = s.id
+  ) spa ON true`;
 
 const PARTNER_TYPES = ["C", "P", "D"] as const;
 
@@ -113,6 +159,61 @@ function normalizePartnerType(value: string | null | undefined) {
     const upper = (value ?? "").trim().toUpperCase();
     if (PARTNER_TYPES.includes(upper as (typeof PARTNER_TYPES)[number])) return upper;
     return "";
+}
+
+function normalizeProducerAllocations(values: Array<{
+    producerId: string;
+    quantityKg: number;
+    farms: Array<{ farmName: string; quantityKg: number }>;
+}>) {
+    const byProducer = new Map<string, {
+        producerId: string;
+        quantityKg: number;
+        farms: Array<{ farmName: string; quantityKg: number }>;
+    }>();
+    for (const value of values) {
+        const quantityKg = Number(value.quantityKg);
+        const farms = Array.isArray(value.farms) ? value.farms : [];
+        const existing = byProducer.get(value.producerId);
+        if (!existing) {
+            byProducer.set(value.producerId, {
+                producerId: value.producerId,
+                quantityKg,
+                farms: farms.map((farm) => ({
+                    farmName: farm.farmName.trim(),
+                    quantityKg: Number(farm.quantityKg),
+                })),
+            });
+            continue;
+        }
+        existing.quantityKg += quantityKg;
+        for (const farm of farms) {
+            const farmName = farm.farmName.trim();
+            const farmEntry = existing.farms.find((item) => item.farmName.toLowerCase() === farmName.toLowerCase());
+            if (farmEntry) {
+                farmEntry.quantityKg += Number(farm.quantityKg);
+            } else {
+                existing.farms.push({ farmName, quantityKg: Number(farm.quantityKg) });
+            }
+        }
+    }
+    const normalized = [...byProducer.values()];
+    for (const allocation of normalized) {
+        if (allocation.quantityKg <= 0) {
+            throw conflict("SHIPMENT_PRODUCER_ALLOCATION_INVALID", "Producer quantities must be positive.", {
+                producerId: allocation.producerId,
+            });
+        }
+        const farmTotal = allocation.farms.reduce((sum, farm) => sum + Number(farm.quantityKg), 0);
+        if (allocation.farms.length > 0 && Math.abs(farmTotal - allocation.quantityKg) > 0.0005) {
+            throw conflict(
+                "SHIPMENT_PRODUCER_FARM_ALLOCATION_MISMATCH",
+                "Farm quantities must equal the producer quantity.",
+                { producerId: allocation.producerId, expectedQuantityKg: allocation.quantityKg, farmQuantityKg: farmTotal },
+            );
+        }
+    }
+    return normalized;
 }
 
 type PartnerView = {
@@ -127,6 +228,39 @@ type PartnerView = {
 function withTotals(partners: Omit<PartnerView, "total">[]) {
     const total = partners.length;
     return partners.map((partner) => ({ ...partner, total }));
+}
+
+async function replaceShipmentProducerAllocations(
+    client: PoolClient,
+    organizationId: string,
+    shipmentId: string,
+    producerAllocations: Array<{
+        producerId: string;
+        quantityKg: number;
+        farms: Array<{ farmName: string; quantityKg: number }>;
+    }>,
+) {
+    await client.query(
+        "DELETE FROM shipment_producer_allocations WHERE organization_id = $1 AND shipment_id = $2",
+        [organizationId, shipmentId],
+    );
+    for (const [producerIndex, allocation] of producerAllocations.entries()) {
+        const inserted = await queryOne<{ id: string }>(client,
+            `INSERT INTO shipment_producer_allocations
+              (organization_id, shipment_id, producer_id, quantity_kg, position)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id`,
+            [organizationId, shipmentId, allocation.producerId, allocation.quantityKg, producerIndex + 1],
+        );
+        for (const [farmIndex, farm] of allocation.farms.entries()) {
+            await client.query(
+                `INSERT INTO shipment_producer_farm_allocations
+                  (organization_id, producer_allocation_id, farm_name, quantity_kg, position)
+                 VALUES ($1, $2, $3, $4, $5)`,
+                [organizationId, inserted!.id, farm.farmName, farm.quantityKg, farmIndex + 1],
+            );
+        }
+    }
 }
 
 export function shipmentJson(row: ShipmentRow) {
@@ -166,6 +300,19 @@ export function shipmentJson(row: ShipmentRow) {
             position: Number(product.position),
         }))
         : [];
+    const producerAllocations = Array.isArray(row.producer_allocations)
+        ? row.producer_allocations.map((allocation) => ({
+            producerId: allocation.producerId,
+            producerName: allocation.producerName,
+            quantityKg: Number(allocation.quantityKg),
+            position: Number(allocation.position),
+            farms: (Array.isArray(allocation.farms) ? allocation.farms : []).map((farm) => ({
+                farmName: farm.farmName,
+                quantityKg: Number(farm.quantityKg),
+                position: Number(farm.position),
+            })),
+        }))
+        : [];
     const firstSupplier = supplierPartners[0] ?? null;
     const firstProduct = products[0] ?? null;
     const quantityKg = products.reduce((sum, product) => sum + Number(product.quantityKg), 0);
@@ -187,6 +334,7 @@ export function shipmentJson(row: ShipmentRow) {
         levels,
         partners,
         products,
+        producerAllocations,
         destination: row.destination,
         status: row.status,
         expectedArrival: row.expected_arrival,
@@ -231,6 +379,7 @@ export async function insertShipment(
         ]);
     await replaceShipmentSuppliers(client, organizationId, created!.id, normalized.supplierIds);
     await replaceShipmentProducts(client, organizationId, created!.id, normalized.products);
+    await replaceShipmentProducerAllocations(client, organizationId, created!.id, normalized.producerAllocations);
     return getShipment(client, organizationId, created!.id);
 }
 
@@ -248,11 +397,11 @@ export async function updateShipment(
     const incompatiblePlot = await queryOne<{ id: string }>(client,
         `SELECT id FROM plots
           WHERE organization_id = $1 AND shipment_id = $2
-            AND supplier_id IS DISTINCT FROM $3
+            AND (supplier_id IS NULL OR NOT (supplier_id = ANY($3::uuid[])))
           LIMIT 1`,
-        [organizationId, id, normalized.primarySupplierId]);
+        [organizationId, id, normalized.supplierIds]);
     if (incompatiblePlot) {
-        throw conflict("SHIPMENT_SUPPLIER_MISMATCH", "A shipment linked to a plot must keep the same supplier.");
+        throw conflict("SHIPMENT_SUPPLIER_MISMATCH", "A shipment must retain the suppliers linked to its plots.");
     }
     const updated = await queryOne<{ id: string }>(client,
         `UPDATE shipments
@@ -269,6 +418,7 @@ export async function updateShipment(
     if (updated) {
         await replaceShipmentSuppliers(client, organizationId, id, normalized.supplierIds);
         await replaceShipmentProducts(client, organizationId, id, normalized.products);
+        await replaceShipmentProducerAllocations(client, organizationId, id, normalized.producerAllocations);
     }
     return updated ? getShipment(client, organizationId, updated.id) : null;
 }
@@ -309,8 +459,18 @@ async function normalizeShipmentInput(client: PoolClient, organizationId: string
     await assertCustomerType(client, organizationId, input.customerId);
     await assertSupplierTypes(client, organizationId, uniqueSupplierIds);
     await assertProductIds(client, organizationId, uniqueProducts.map((item) => item.productId));
+    const producerAllocations = normalizeProducerAllocations(input.producerAllocations);
+    await assertProducerTypes(client, organizationId, producerAllocations.map((item) => item.producerId));
 
     const quantityKg = uniqueProducts.reduce((sum, item) => sum + Number(item.quantityKg), 0);
+    const producerQuantityKg = producerAllocations.reduce((sum, item) => sum + Number(item.quantityKg), 0);
+    if (producerAllocations.length > 0 && Math.abs(producerQuantityKg - quantityKg) > 0.0005) {
+        throw conflict(
+            "SHIPMENT_PRODUCER_ALLOCATION_MISMATCH",
+            "The sum of producer quantities must equal the shipment quantity.",
+            { expectedQuantityKg: quantityKg, producerQuantityKg },
+        );
+    }
     const firstProduct = await queryOne<{ name: string }>(client,
         `SELECT COALESCE(NULLIF(name_json->>'de', ''), NULLIF(name_json->>'en', ''), '') AS name
            FROM products WHERE organization_id = $1 AND id = $2`,
@@ -322,6 +482,7 @@ async function normalizeShipmentInput(client: PoolClient, organizationId: string
         customerId: input.customerId,
         supplierIds: uniqueSupplierIds,
         products: uniqueProducts,
+        producerAllocations,
         originCountry: input.originCountry,
         originRegion: input.originRegion,
         destination: input.destination,
@@ -374,9 +535,24 @@ async function assertSupplierTypes(client: PoolClient, organizationId: string, s
     if (rows.length !== supplierIds.length) {
         throw conflict("SHIPMENT_SUPPLIER_NOT_FOUND", "At least one selected supplier does not exist.");
     }
-    const invalid = rows.find((row) => normalizePartnerType(row.supplier_type) !== "D");
+    const invalid = rows.find((row) => !["D", "P"].includes(normalizePartnerType(row.supplier_type)));
     if (invalid) {
-        throw conflict("SHIPMENT_SUPPLIER_TYPE_INVALID", "Only partners with type D are allowed as supplier.");
+        throw conflict("SHIPMENT_SUPPLIER_TYPE_INVALID", "Only partners with type D or P are allowed as supplier.");
+    }
+}
+
+async function assertProducerTypes(client: PoolClient, organizationId: string, producerIds: string[]) {
+    if (!producerIds.length) return;
+    const rows = await queryMany<{ id: string; supplier_type: string | null }>(client,
+        `SELECT id, supplier_type FROM suppliers
+          WHERE organization_id = $1 AND id = ANY($2::uuid[])`,
+        [organizationId, producerIds]);
+    if (rows.length !== producerIds.length) {
+        throw conflict("SHIPMENT_PRODUCER_NOT_FOUND", "At least one selected producer does not exist.");
+    }
+    const invalid = rows.find((row) => normalizePartnerType(row.supplier_type) !== "P");
+    if (invalid) {
+        throw conflict("SHIPMENT_PRODUCER_TYPE_INVALID", "Only partners with type P are allowed as producer.");
     }
 }
 

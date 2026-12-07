@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import { versionMatches } from "../src/domain/sync.ts";
 import { createDocumentService } from "../src/services/document-service.ts";
+import { applyPlot } from "../src/repositories/sync-repository.ts";
 const root=path.resolve(".test-runtime",randomUUID()),data=path.join(root,"database"),password=randomBytes(24).toString("hex"),pw=path.join(root,"password");
 await mkdir(root,{recursive:true});await writeFile(pw,password);
 const listener=net.createServer();await new Promise(resolve=>listener.listen(0,"127.0.0.1",resolve));
@@ -54,6 +55,24 @@ try {
  await assert.rejects(a.query("INSERT INTO shipments(organization_id,reference,quantity_kg,supplier_id) VALUES($1,'IMP-4',5,$2)",[invitedOrg,randomUUID()]),/foreign key/);
  await a.query("UPDATE shipments SET status='arrived' WHERE id=$1",[shipment.id]);
  assert.equal((await a.query("SELECT updated_at>created_at AS touched FROM shipments WHERE id=$1",[shipment.id])).rows[0].touched,true);
+ await a.query("CREATE TABLE shipment_suppliers(organization_id uuid,shipment_id uuid,supplier_id uuid)");
+ const secondSupplier=randomUUID(),foreignSupplier=randomUUID(),foreignOrg=randomUUID();
+ await a.query("INSERT INTO shipment_suppliers VALUES($1,$2,$3),($4,$2,$5)",
+  [invitedOrg,shipment.id,secondSupplier,foreignOrg,foreignSupplier]);
+ const reachedInsert=new Error("plot insert reached");
+ const syncClient={async query(text,values){
+  if(text.includes("FROM plots")) return {rows:[],rowCount:0};
+  if(text.includes("INSERT INTO plots")) throw reachedInsert;
+  return a.query(text,values);
+ }};
+ const polygon={type:"Polygon",coordinates:[[[8,50],[9,50],[9,51],[8,50]]]};
+ const operation={entityId:randomUUID(),baseVersion:0,payload:{shipmentId:shipment.id,supplierId:secondSupplier}};
+ const geofence={geofenceStatus:"pending",localGeofenceResult:"pending"};
+ await assert.rejects(applyPlot(syncClient,invitedOrg,operation,polygon,geofence),error=>error===reachedInsert);
+ await assert.rejects(applyPlot(syncClient,invitedOrg,{...operation,payload:{...operation.payload,supplierId:foreignSupplier}},polygon,geofence),
+  error=>error.code==="SHIPMENT_SUPPLIER_MISMATCH");
+ await assert.rejects(applyPlot(syncClient,foreignOrg,operation,polygon,geofence),
+  error=>error.code==="SHIPMENT_NOT_AVAILABLE");
  assert.equal((await a.query("DELETE FROM shipments WHERE id=$1 RETURNING id",[shipment.id])).rowCount,1);
  assert.equal((await a.query("SELECT count(*)::int AS count FROM pg_policies WHERE tablename='shipments'")).rows[0].count,1);
  console.log("PASS: shipments migration enforces uniqueness, status, quantity and supplier integrity.");

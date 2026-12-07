@@ -3,7 +3,7 @@ import {
   SUPPORTED_LANGUAGES,
   applyTranslations,
   translate,
-} from "./src/i18n.mjs?v=5";
+} from "./src/i18n.mjs?v=6";
 import { format } from "./src/i18n-prod.mjs?v=7";
 import { initEditionSwitch } from "./src/edition.mjs?v=1";
 import {
@@ -87,6 +87,7 @@ const state = {
   organization: null,
   dashboard: null,
   shipments: [],
+  charges: [],
   products: [],
   plots: [],
   plotsFailed: false,
@@ -128,6 +129,9 @@ const state = {
   },
   editingShipmentId: null,
   deletingShipmentId: null,
+  chargeGeneration: null,
+  chargeGroups: null,
+  chargeNotifications: [],
 };
 const deviceId = getOrCreateDeviceId(localStorage);
 const appVersion = document.querySelector('meta[name="application-version"]')?.content;
@@ -144,6 +148,364 @@ class ApiError extends Error {
     this.code = code;
     this.details = details;
   }
+}
+
+function chargesByShipmentId(shipmentId) {
+  return state.charges.filter((charge) => charge.shipmentId === shipmentId);
+}
+
+function shipmentReferenceById(shipmentId) {
+  return state.shipments.find((shipment) => shipment.id === shipmentId)?.reference ?? shortId(shipmentId);
+}
+
+function warningLabel(code, fallbackMessage) {
+  const key = `charge.warning.${code}`;
+  const translated = translate(state.language, key);
+  if (translated !== key) return translated;
+  return fallbackMessage || code;
+}
+
+function warningContextText(context) {
+  if (!context || typeof context !== "object") return "";
+  const entries = Object.entries(context).filter(([, value]) => value !== null && value !== undefined && value !== "");
+  if (!entries.length) return "";
+  return entries.map(([key, value]) => `${key}: ${value}`).join(" · ");
+}
+
+function closeChargeWarningDialog() {
+  const dialog = $("#charge-warning-dialog");
+  if (!dialog?.open) return;
+  dialog.close();
+}
+
+function chargeNotificationStorageKey() {
+  if (!state.organizationId || !state.user?.id) return null;
+  return `charge.notifications.lastSeen.${state.organizationId}.${state.user.id}`;
+}
+
+function readChargeNotificationSince() {
+  const key = chargeNotificationStorageKey();
+  return key ? sessionStorage.getItem(key) : null;
+}
+
+function writeChargeNotificationSince(value) {
+  const key = chargeNotificationStorageKey();
+  if (!key || !value) return;
+  sessionStorage.setItem(key, value);
+}
+
+function closeChargeNotificationDialog() {
+  const dialog = $("#charge-notification-dialog");
+  if (!dialog?.open) return;
+  dialog.close();
+}
+
+function renderChargeNotificationDialog() {
+  const title = $("#charge-notification-title");
+  const head = $("#charge-notification-head");
+  const list = $("#charge-notification-list");
+  const status = $("#charge-notification-status");
+  const latest = state.chargeNotifications[0] || null;
+  const fallbackAgent = (item) => (item.assignmentAgentName
+    ? `${item.assignmentAgentName}${item.assignmentAgentEmail ? ` · ${item.assignmentAgentEmail}` : ""}`
+    : (item.agentGroupId ? `${t("charge.assignment.group")}: ${item.agentGroupId}` : "—"));
+  if (title) title.textContent = t("charge.notification.title");
+  if (head) {
+    if (!latest) {
+      head.innerHTML = "";
+    } else {
+      const agentLabel = fallbackAgent(latest);
+      head.innerHTML = `
+        <dl class="detail-list">
+          <div><dt>${escapeHtml(t("charge.notification.agent"))}</dt><dd>${escapeHtml(agentLabel)}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.time"))}</dt><dd>${escapeHtml(formatDateTime(latest.assignmentNotifiedAt || latest.updatedAt))}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.location"))}</dt><dd>${escapeHtml(latest.assignmentLocation || "—")}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.sessionId"))}</dt><dd>${escapeHtml(latest.transactionSessionId || "—")}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.sessionStart"))}</dt><dd>${escapeHtml(formatDateTime(latest.sessionStartedAt))}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.sessionEnd"))}</dt><dd>${escapeHtml(formatDateTime(latest.sessionEndedAt))}</dd></div>
+        </dl>
+      `;
+    }
+  }
+  if (list) {
+    list.innerHTML = state.chargeNotifications.map((charge) => `
+      <li class="charge-notification-item">
+        <strong>${escapeHtml(charge.shipmentReference || shortId(charge.shipmentId))}</strong>
+        <dl class="detail-list">
+          <div><dt>${escapeHtml(t("charge.notification.shipment"))}</dt><dd>${escapeHtml(charge.shipmentReference || shortId(charge.shipmentId))}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.producer"))}</dt><dd>${escapeHtml(charge.producerName || "—")}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.farm"))}</dt><dd>${escapeHtml(charge.farmName || "—")}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.quantity"))}</dt><dd>${escapeHtml(`${formatNumber(charge.quantityKg, 3)} kg`)}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.agent"))}</dt><dd>${escapeHtml(fallbackAgent(charge))}</dd></div>
+          <div><dt>${escapeHtml(t("prod.common.status"))}</dt><dd>${escapeHtml(labelFor("prod.status", charge.status))}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.time"))}</dt><dd>${escapeHtml(formatDateTime(charge.assignmentNotifiedAt || charge.updatedAt))}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.location"))}</dt><dd>${escapeHtml(charge.assignmentLocation || "—")}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.sessionId"))}</dt><dd>${escapeHtml(charge.transactionSessionId || "—")}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.sessionStart"))}</dt><dd>${escapeHtml(formatDateTime(charge.sessionStartedAt))}</dd></div>
+          <div><dt>${escapeHtml(t("charge.notification.sessionEnd"))}</dt><dd>${escapeHtml(formatDateTime(charge.sessionEndedAt))}</dd></div>
+        </dl>
+        <div class="row-actions">
+          ${!charge.sessionStartedAt
+    ? `<button type="button" class="secondary-button" data-charge-session-start="${escapeHtml(charge.id)}">${escapeHtml(t("charge.notification.accept"))}</button>`
+    : ""}
+          ${charge.sessionStartedAt && !charge.sessionEndedAt
+    ? `<button type="button" class="primary-button" data-charge-session-end="${escapeHtml(charge.id)}">${escapeHtml(t("charge.notification.markSynced"))}</button>`
+    : ""}
+          ${charge.sessionEndedAt
+    ? `<small>${escapeHtml(t("charge.notification.completed"))}</small>`
+    : ""}
+        </div>
+      </li>`).join("");
+  }
+  if (status) {
+    status.textContent = t("charge.notification.count", { count: state.chargeNotifications.length });
+  }
+
+  async function startChargeSession(chargeId, button) {
+    const status = $("#charge-notification-status");
+    button.disabled = true;
+    if (status) status.textContent = "";
+    try {
+      const updated = await api(`/api/v1/charges/${chargeId}/session/start`, { method: "PATCH", body: {} });
+      const index = state.chargeNotifications.findIndex((item) => item.id === chargeId);
+      if (index >= 0) state.chargeNotifications[index] = updated;
+      renderChargeNotificationDialog();
+      showToast(t("charge.notification.sessionStarted"));
+    } catch (error) {
+      if (status) status.textContent = describeError(error, "charge.notification.sessionStartFailed");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function endChargeSession(chargeId, button) {
+    const status = $("#charge-notification-status");
+    button.disabled = true;
+    if (status) status.textContent = "";
+    try {
+      await api(`/api/v1/charges/${chargeId}/session/end`, { method: "PATCH", body: {} });
+      state.chargeNotifications = state.chargeNotifications.filter((item) => item.id !== chargeId);
+      renderChargeNotificationDialog();
+      showToast(t("charge.notification.sessionEnded"));
+      if (!state.chargeNotifications.length) {
+        closeChargeNotificationDialog();
+        void refreshWorkspace();
+      }
+    } catch (error) {
+      if (status) status.textContent = describeError(error, "charge.notification.sessionEndFailed");
+    } finally {
+      button.disabled = false;
+    }
+  }
+}
+
+async function checkChargeNotifications() {
+  if (!canRead("charges")) return;
+  const since = readChargeNotificationSince();
+  const params = new URLSearchParams({ limit: "25" });
+  if (since) params.set("since", since);
+  const notifications = await api(`/api/v1/charges/assigned?${params.toString()}`).catch((error) => {
+    if (error.status === 404) return null;
+    throw error;
+  });
+  const assigned = Array.isArray(notifications) ? notifications : [];
+  if (!assigned.length) return;
+  state.chargeNotifications = assigned;
+  renderChargeNotificationDialog();
+  $$("dialog[open]").forEach((dialog) => dialog.close());
+  $("#charge-notification-dialog")?.showModal();
+}
+
+function showChargeWarnings(shipmentId, warnings) {
+  state.chargeGeneration = { shipmentId, warnings };
+  const list = $("#charge-warning-list");
+  const title = $("#charge-warning-title");
+  const status = $("#charge-warning-status");
+  if (title) title.textContent = t("charge.warning.title", { ref: shipmentReferenceById(shipmentId) });
+  if (list) {
+    list.innerHTML = (warnings || []).map((warning) => {
+      const code = String(warning.code || "WARNING");
+      const text = warningLabel(code, warning.message);
+      const context = warningContextText(warning.context);
+      return `<li><strong>${escapeHtml(code)}</strong> · ${escapeHtml(text)}${context ? `<br><small>${escapeHtml(context)}</small>` : ""}</li>`;
+    }).join("");
+  }
+  if (status) status.textContent = "";
+  $$("dialog[open]").forEach((dialog) => dialog.close());
+  $("#charge-warning-dialog")?.showModal();
+}
+
+async function createChargesFromShipment(shipmentId, overwrite) {
+  await api(`/api/v1/charges/from-shipment/${shipmentId}`, {
+    method: "POST",
+    body: {
+      validateOnly: false,
+      allowWarnings: true,
+      overwrite,
+    },
+  });
+  await refreshWorkspace();
+  renderCharges();
+  showToast(t("charge.generated"));
+}
+
+async function generateChargesFromShipment(shipmentId) {
+  try {
+    await api(`/api/v1/charges/from-shipment/${shipmentId}`, {
+      method: "POST",
+      body: {
+        validateOnly: true,
+        allowWarnings: false,
+        overwrite: false,
+      },
+    });
+  } catch (error) {
+    if (error?.code === "CHARGE_VALIDATION_WARNING") {
+      const warnings = Array.isArray(error?.details?.warnings) ? error.details.warnings : [];
+      showChargeWarnings(shipmentId, warnings);
+      return;
+    }
+    showToast(describeError(error, "charge.generateFailed"));
+    return;
+  }
+  try {
+    await createChargesFromShipment(shipmentId, false);
+  } catch (error) {
+    if (error?.code === "CHARGES_EXIST") {
+      const overwrite = window.confirm(t("charge.overwriteConfirm", { ref: shipmentReferenceById(shipmentId) }));
+      if (!overwrite) return;
+      try {
+        await createChargesFromShipment(shipmentId, true);
+      } catch (overwriteError) {
+        showToast(describeError(overwriteError, "charge.generateFailed"));
+      }
+      return;
+    }
+    showToast(describeError(error, "charge.generateFailed"));
+  }
+}
+
+function renderChargeAssignmentDialog(shipmentId) {
+  const shipment = state.shipments.find((item) => item.id === shipmentId);
+  if (!shipment) return;
+  const charges = chargesByShipmentId(shipmentId);
+  const members = (state.organization?.members || []).filter((member) => member.active !== false);
+  $("#charge-assignment-title").textContent = t("charge.assignment.title", { ref: shipment.reference });
+  const rows = $("#charge-assignment-body");
+  if (rows) {
+    rows.innerHTML = charges.length
+      ? charges.map((charge) => `
+        <tr data-charge-id="${escapeHtml(charge.id)}">
+          <td>${escapeHtml(charge.producerName || "—")}</td>
+          <td>${escapeHtml(charge.farmName || "—")}</td>
+          <td>${formatNumber(charge.quantityKg, 3)} kg</td>
+          <td><span class="badge ${STATUS_TONE[charge.status] ?? "neutral"}">${escapeHtml(labelFor("prod.status", charge.status))}</span></td>
+          <td>
+            <select data-charge-agent>
+              <option value="">${escapeHtml(t("charge.assignment.none"))}</option>
+              ${members.map((member) => `
+                <option value="${escapeHtml(member.id)}"${member.id === charge.agentUserId ? " selected" : ""}>
+                  ${escapeHtml(member.displayName)} · ${escapeHtml(member.email)}
+                </option>`).join("")}
+            </select>
+          </td>
+          <td><input data-charge-group value="${escapeHtml(charge.agentGroupId || "")}" list="charge-group-options" maxlength="120" placeholder="${escapeHtml(t("charge.assignment.groupPlaceholder"))}"></td>
+          <td>
+            <button type="button" class="secondary-button" data-charge-assignment-save="${escapeHtml(charge.id)}">${escapeHtml(t("charge.assignment.save"))}</button>
+          </td>
+        </tr>`).join("")
+      : emptyRow(7, "prod.shipment.empty");
+  }
+  const datalist = $("#charge-group-options");
+  if (datalist) {
+    const groups = state.chargeGroups || [];
+    datalist.innerHTML = groups.map((groupId) => `<option value="${escapeHtml(groupId)}"></option>`).join("");
+  }
+  $("#charge-assignment-status").textContent = "";
+  $$("dialog[open]").forEach((dialog) => dialog.close());
+  $("#charge-assignment-dialog")?.showModal();
+}
+
+async function ensureChargeGroupsLoaded() {
+  if (Array.isArray(state.chargeGroups)) return;
+  state.chargeGroups = [];
+  if (!canRead("user-groups")) return;
+  try {
+    const response = await api("/api/v1/admin/user-groups");
+    const groups = Array.isArray(response?.groups) ? response.groups : [];
+    state.chargeGroups = groups
+      .map((group) => String(group.groupId || "").trim())
+      .filter(Boolean);
+  } catch (error) {
+    if (error?.status !== 404) showToast(describeError(error, "prod.common.loadFailed"));
+  }
+}
+
+async function openChargeAssignment(shipmentId) {
+  await ensureChargeGroupsLoaded();
+  renderChargeAssignmentDialog(shipmentId);
+}
+
+async function saveChargeAssignment(button) {
+  const row = button.closest("tr[data-charge-id]");
+  if (!row) return;
+  const chargeId = row.dataset.chargeId;
+  const agentUserId = row.querySelector("[data-charge-agent]")?.value || null;
+  const groupValue = row.querySelector("[data-charge-group]")?.value ?? "";
+  const agentGroupId = String(groupValue).trim() || null;
+  const status = $("#charge-assignment-status");
+  button.disabled = true;
+  if (status) status.textContent = "";
+  try {
+    const updated = await api(`/api/v1/charges/${chargeId}/assignment`, {
+      method: "PATCH",
+      body: { agentUserId, agentGroupId },
+    });
+    const index = state.charges.findIndex((charge) => charge.id === chargeId);
+    if (index >= 0) state.charges[index] = updated;
+    if (status) status.textContent = t("charge.assignment.saved");
+    renderChargeAssignmentDialog(updated.shipmentId);
+    renderCharges();
+  } catch (error) {
+    if (error.status === 401) return showLogin();
+    if (status) status.textContent = describeError(error, "charge.assignment.failed");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function renderCharges() {
+  const rows = $("#charges-body");
+  if (!rows) return;
+  const grouped = new Map();
+  for (const charge of state.charges) {
+    const key = charge.shipmentId;
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(charge);
+  }
+  const canGenerate = canEdit("charges");
+  rows.innerHTML = state.shipments.length
+    ? state.shipments.map((shipment) => {
+      const charges = grouped.get(shipment.id) ?? [];
+      const total = charges.reduce((sum, item) => sum + Number(item.quantityKg || 0), 0);
+      const status = charges.length ? "ready" : "draft";
+      const updated = charges.length
+        ? charges.reduce((max, item) => max > item.updatedAt ? max : item.updatedAt, charges[0].updatedAt)
+        : shipment.updatedAt;
+      return `
+        <tr>
+          <td><strong>${escapeHtml(shipment.reference)}</strong></td>
+          <td>${formatNumber(total, 3)} kg</td>
+          <td>${escapeHtml(String(charges.length))}</td>
+          <td>${statusBadge(status)}</td>
+          <td>${escapeHtml(formatDateTime(updated))}</td>
+          <td>
+            ${canGenerate ? `<button type="button" class="secondary-button" data-charge-generate="${escapeHtml(shipment.id)}">${escapeHtml(t("charge.generate"))}</button>` : ""}
+            ${canGenerate && charges.length ? `<button type="button" class="secondary-button" data-charge-assign="${escapeHtml(shipment.id)}">${escapeHtml(t("charge.assignment.open"))}</button>` : ""}
+          </td>
+        </tr>`;
+    }).join("")
+    : emptyRow(6, "prod.shipment.empty");
 }
 
 function initialLanguage() {
@@ -554,6 +916,7 @@ function showLogin() {
   state.dashboard = null;
   state.organization = null;
   state.shipments = [];
+  state.charges = [];
   state.plots = [];
   state.plotsFailed = false;
   state.corrections = [];
@@ -588,6 +951,8 @@ function showLogin() {
   state.polygonAudit.editing = null;
   state.user = null;
   state.organizationId = null;
+  state.chargeGeneration = null;
+  state.chargeGroups = null;
   $$("dialog[open]").forEach((dialog) => dialog.close());
   orgName.dataset.i18n = "prod.org.loading";
   orgName.textContent = t("prod.org.loading");
@@ -624,14 +989,16 @@ async function reloadData() {
   let plots;
   let corrections;
   let products;
-  [state.dashboard, state.shipments, state.organization, products, plots, corrections] = await Promise.all([
+  [state.dashboard, state.shipments, state.charges, state.organization, products, plots, corrections] = await Promise.all([
     api("/api/v1/dashboard"),
     canRead("shipments") ? api("/api/v1/shipments") : [],
+    canRead("charges") ? optionalIfMissing("/api/v1/charges") : [],
     api("/api/v1/organization"),
     canRead("shipments") ? optionalIfMissing("/api/v1/products") : [],
     canRead("plots") ? optional("/api/v1/plots") : [],
     canRead("plots") ? optional("/api/v1/plot-corrections") : [],
   ]);
+  state.charges = state.charges ?? [];
   state.products = products ?? [];
   state.plotsFailed = plots === null || corrections === null;
   state.plots = plots ?? [];
@@ -667,6 +1034,7 @@ async function loadWorkspace() {
     setAuthMessage("");
     renderAll();
     showView(location.hash.slice(1) || "overview");
+    await checkChargeNotifications();
   } catch (error) {
     if (error.status === 401) clearDeviceAuth(sessionStorage);
     showLogin();
@@ -703,6 +1071,7 @@ async function refreshWorkspace() {
     $$("dialog[open]").forEach((dialog) => dialog.close());
     renderAll();
     showView(location.hash.slice(1) || "overview");
+    await checkChargeNotifications();
     return registrationsRefreshed;
   } catch (error) {
     if (error.status !== 401) throw error;
@@ -2323,6 +2692,7 @@ function renderShipments() {
           </tr>`).join("")
       : emptyRow(5, "prod.shipment.empty");
   }
+
   const invoiceSummary = $("#shipment-invoice-summary");
   if (invoiceSummary) {
     if (!state.shipments.length) {
@@ -2415,6 +2785,7 @@ function renderAll() {
   renderSuppliers();
   renderPlots();
   renderShipments();
+  renderCharges();
   renderRisk();
   renderDds();
   accessManagement.render();
@@ -3411,6 +3782,61 @@ document.addEventListener("click", (event) => {
     openShipmentPartners(partnersButton.dataset.partners);
     return;
   }
+  const generateCharge = event.target.closest("[data-charge-generate]");
+  if (generateCharge) {
+    void generateChargesFromShipment(generateCharge.dataset.chargeGenerate);
+    return;
+  }
+  const assignCharge = event.target.closest("[data-charge-assign]");
+  if (assignCharge) {
+    void openChargeAssignment(assignCharge.dataset.chargeAssign);
+    return;
+  }
+  const saveCharge = event.target.closest("[data-charge-assignment-save]");
+  if (saveCharge) {
+    void saveChargeAssignment(saveCharge);
+    return;
+  }
+  const startSession = event.target.closest("[data-charge-session-start]");
+  if (startSession) {
+    void startChargeSession(startSession.dataset.chargeSessionStart, startSession);
+    return;
+  }
+  const endSession = event.target.closest("[data-charge-session-end]");
+  if (endSession) {
+    void endChargeSession(endSession.dataset.chargeSessionEnd, endSession);
+    return;
+  }
+  if (event.target.id === "charge-warning-confirm") {
+    const pending = state.chargeGeneration;
+    if (!pending) return;
+    const button = event.target;
+    const status = $("#charge-warning-status");
+    button.disabled = true;
+    if (status) status.textContent = "";
+    void createChargesFromShipment(pending.shipmentId, true)
+      .then(() => {
+        state.chargeGeneration = null;
+        closeChargeWarningDialog();
+      })
+      .catch((error) => {
+        if (status) status.textContent = describeError(error, "charge.generateFailed");
+      })
+      .finally(() => { button.disabled = false; });
+    return;
+  }
+  if (event.target.id === "charge-notification-ok") {
+    const newest = state.chargeNotifications.reduce((max, charge) => {
+      const current = Date.parse(charge.assignmentNotifiedAt || charge.updatedAt || "");
+      if (Number.isNaN(current)) return max;
+      return current > max ? current : max;
+    }, 0);
+    if (newest > 0) writeChargeNotificationSince(new Date(newest).toISOString());
+    state.chargeNotifications = [];
+    closeChargeNotificationDialog();
+    void refreshWorkspace();
+    return;
+  }
   const row = event.target.closest("[data-detail]");
   if (row) {
     openDetail(row.dataset.detail, row.dataset.id);
@@ -3482,6 +3908,16 @@ document.addEventListener("keydown", (event) => {
 });
 
 $("#org-label").addEventListener("click", openOrganization);
+$("#charge-warning-dialog")?.addEventListener("close", () => {
+  state.chargeGeneration = null;
+  const status = $("#charge-warning-status");
+  if (status) status.textContent = "";
+});
+$("#charge-notification-dialog")?.addEventListener("close", () => {
+  state.chargeNotifications = [];
+  const status = $("#charge-notification-status");
+  if (status) status.textContent = "";
+});
 
 layoutToggle.addEventListener("click", () =>
   setLayout(document.documentElement.dataset.layout === "command" ? "classic" : "command"));

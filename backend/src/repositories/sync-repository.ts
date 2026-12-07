@@ -150,11 +150,16 @@ export async function applyPlot(
   }
   if (!existing && operation.baseVersion !== 0) throw conflict("ENTITY_VERSION_MISSING", "The referenced base version does not exist.");
   if (operation.payload.shipmentId) {
-    const shipment = await queryOne<{ supplier_id: string | null }>(client,
-      "SELECT supplier_id FROM shipments WHERE organization_id = $1 AND id = $2 FOR KEY SHARE",
-      [organizationId, operation.payload.shipmentId]);
+    const shipment = await queryOne<{ supplier_matches: boolean }>(client,
+      `SELECT (s.supplier_id IS NOT DISTINCT FROM $3::uuid OR EXISTS (
+         SELECT 1 FROM shipment_suppliers ss
+          WHERE ss.organization_id = s.organization_id AND ss.shipment_id = s.id
+            AND ss.supplier_id = $3::uuid
+       )) AS supplier_matches
+       FROM shipments s WHERE s.organization_id = $1 AND s.id = $2 FOR KEY SHARE OF s`,
+      [organizationId, operation.payload.shipmentId, operation.payload.supplierId ?? null]);
     if (!shipment) throw conflict("SHIPMENT_NOT_AVAILABLE", "The linked shipment must belong to this organization.");
-    if ((shipment.supplier_id ?? undefined) !== operation.payload.supplierId) {
+    if (!shipment.supplier_matches) {
       throw conflict("SHIPMENT_SUPPLIER_MISMATCH", "The plot supplier must match the linked shipment supplier.");
     }
   }

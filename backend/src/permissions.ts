@@ -9,6 +9,7 @@ export const sections = [
   "farmers",
   "plots",
   "shipments",
+  "charges",
   "risk",
   "dds",
   "guide",
@@ -81,6 +82,7 @@ export function routeSection(path: string): Section | null {
   if (/\/user-business(?:\/|$)/.test(path)) return "user-business";
   if (/\/dashboard$/.test(path)) return null; // Response is filtered per section.
   if (/\/shipments(?:\/|$)/.test(path)) return "shipments";
+  if (/\/charges(?:\/|$)/.test(path)) return "charges";
   if (/\/farmers(?:\/|$)/.test(path)) return "farmers";
   if (/\/supplier/.test(path)) return "suppliers";
   if (/\/plots|\/plot-corrections|\/satellite|\/geofences|\/sync/.test(path)) return "plots";

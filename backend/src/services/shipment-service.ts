@@ -16,6 +16,15 @@ const shipmentProductSchema = z.object({
     productId: uuidSchema,
     quantityKg: z.number().positive().max(999_999_999),
 });
+const shipmentProducerFarmSchema = z.object({
+    farmName: z.string().trim().min(1).max(200),
+    quantityKg: z.number().positive().max(999_999_999),
+});
+const shipmentProducerAllocationSchema = z.object({
+    producerId: uuidSchema,
+    quantityKg: z.number().positive().max(999_999_999),
+    farms: z.array(shipmentProducerFarmSchema).default([]),
+});
 
 export const shipmentCreateSchema = z.object({
     reference: z.string().trim().min(1).max(80),
@@ -23,6 +32,7 @@ export const shipmentCreateSchema = z.object({
     customerId: uuidSchema,
     supplierIds: z.array(uuidSchema).min(1),
     products: z.array(shipmentProductSchema).min(1),
+    producerAllocations: z.array(shipmentProducerAllocationSchema).default([]),
     originCountry: text(100).default(""),
     originRegion: text(200).default(""),
     destination: text(200).default(""),
@@ -82,6 +92,14 @@ export function createShipmentService(pool: Pool) {
                     products: current.products?.map((product) => ({
                         productId: product.productId,
                         quantityKg: product.quantityKg,
+                    })) ?? [],
+                    producerAllocations: current.producerAllocations?.map((item) => ({
+                        producerId: item.producerId,
+                        quantityKg: item.quantityKg,
+                        farms: (item.farms ?? []).map((farm) => ({
+                            farmName: farm.farmName,
+                            quantityKg: farm.quantityKg,
+                        })),
                     })) ?? [],
                     originCountry: current.originCountry,
                     originRegion: current.originRegion,
