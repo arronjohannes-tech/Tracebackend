@@ -257,10 +257,15 @@ export async function getOrganization(
             eudr_v2_assessments_enabled: boolean;
             eudr_v2_ui_enabled: boolean;
         }>(client,
-            `SELECT satellite_enabled, evidence_pack_enabled, eu_mode,
-                    eudr_v2_enabled, eudr_v2_assessments_enabled, eudr_v2_ui_enabled
-               FROM organization_api_config
-              WHERE organization_id = $1`,
+            `SELECT
+                COALESCE((to_jsonb(c)->>'satellite_enabled')::boolean, false) AS satellite_enabled,
+                COALESCE((to_jsonb(c)->>'evidence_pack_enabled')::boolean, false) AS evidence_pack_enabled,
+                COALESCE(to_jsonb(c)->>'eu_mode', 'self_declaration') AS eu_mode,
+                COALESCE((to_jsonb(c)->>'eudr_v2_enabled')::boolean, false) AS eudr_v2_enabled,
+                COALESCE((to_jsonb(c)->>'eudr_v2_assessments_enabled')::boolean, false) AS eudr_v2_assessments_enabled,
+                COALESCE((to_jsonb(c)->>'eudr_v2_ui_enabled')::boolean, false) AS eudr_v2_ui_enabled
+               FROM organization_api_config c
+              WHERE c.organization_id = $1`,
             [organizationId])
         : null;
     const members = options.includeMembers
