@@ -20,6 +20,12 @@ import { createUserManagementService, createUserSchema, updateUserSchema } from 
 import { createGoogleMapsService, googleMapsConfigSchema } from "../services/google-maps-service.js";
 import { createEvidencePackGeoPackageService } from "../services/evidence-pack-geopackage-service.js";
 
+const isUndefinedTableError = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  (error as { code?: string }).code === "42P01";
+
 const organizationSchema = z.object({
   name: z.string().trim().min(2).max(120),
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/),
@@ -455,49 +461,59 @@ export async function registerAdminRoutes(
     const organizationId = resolveManagedOrganizationId(request, undefined, false);
     const auth = request.auth!;
     const payload = await withContext(pool, auth, async (client) => {
-      const groups = await queryMany<Record<string, unknown>>(client,
-        `SELECT group_id AS "groupId", mode, created_at AS "createdAt", updated_at AS "updatedAt"
-           FROM ${kind}_groups
-          WHERE organization_id = $1
-          ORDER BY lower(group_id)`,
-        [organizationId]);
-      const rows = await queryMany<Record<string, unknown>>(client,
-        `SELECT group_id AS "groupId", sequence_id AS "sequenceId",
-                member_key AS "memberKey", organization_roles AS "organizationRoles"
-           FROM ${kind}_group_members
-          WHERE organization_id = $1
-          ORDER BY lower(group_id), sequence_id, member_key`,
-        [organizationId]);
-      const groupedEntries = new Map<string, Map<number, { sequenceId: number; memberKeys: string[]; organizationRoles: string[] }>>();
-      for (const row of rows) {
-        const groupId = String(row.groupId);
-        const sequenceId = Number(row.sequenceId);
-        const groupBucket = groupedEntries.get(groupId) ?? new Map<number, {
-          sequenceId: number;
-          memberKeys: string[];
-          organizationRoles: string[];
-        }>();
-        if (!groupedEntries.has(groupId)) groupedEntries.set(groupId, groupBucket);
-        const entry = groupBucket.get(sequenceId) ?? {
-          sequenceId,
-          memberKeys: [],
-          organizationRoles: (Array.isArray(row.organizationRoles) ? row.organizationRoles : []).map((value) => String(value)),
+      try {
+        const groups = await queryMany<Record<string, unknown>>(client,
+          `SELECT group_id AS "groupId", mode, created_at AS "createdAt", updated_at AS "updatedAt"
+             FROM ${kind}_groups
+            WHERE organization_id = $1
+            ORDER BY lower(group_id)`,
+          [organizationId]);
+        const rows = await queryMany<Record<string, unknown>>(client,
+          `SELECT group_id AS "groupId", sequence_id AS "sequenceId",
+                  member_key AS "memberKey", organization_roles AS "organizationRoles"
+             FROM ${kind}_group_members
+            WHERE organization_id = $1
+            ORDER BY lower(group_id), sequence_id, member_key`,
+          [organizationId]);
+        const groupedEntries = new Map<string, Map<number, { sequenceId: number; memberKeys: string[]; organizationRoles: string[] }>>();
+        for (const row of rows) {
+          const groupId = String(row.groupId);
+          const sequenceId = Number(row.sequenceId);
+          const groupBucket = groupedEntries.get(groupId) ?? new Map<number, {
+            sequenceId: number;
+            memberKeys: string[];
+            organizationRoles: string[];
+          }>();
+          if (!groupedEntries.has(groupId)) groupedEntries.set(groupId, groupBucket);
+          const entry = groupBucket.get(sequenceId) ?? {
+            sequenceId,
+            memberKeys: [],
+            organizationRoles: (Array.isArray(row.organizationRoles) ? row.organizationRoles : []).map((value) => String(value)),
+          };
+          if (!groupBucket.has(sequenceId)) groupBucket.set(sequenceId, entry);
+          entry.memberKeys.push(String(row.memberKey));
+        }
+        const options = await selectGroupOptions(client, organizationId, kind);
+        return {
+          groups: groups.map((group) => ({
+            groupId: String(group.groupId),
+            mode: String(group.mode),
+            createdAt: group.createdAt,
+            updatedAt: group.updatedAt,
+            entries: [...(groupedEntries.get(String(group.groupId))?.values() ?? [])],
+          })),
+          options,
+          roleOptions: roles,
         };
-        if (!groupBucket.has(sequenceId)) groupBucket.set(sequenceId, entry);
-        entry.memberKeys.push(String(row.memberKey));
+      } catch (error) {
+        if (!isUndefinedTableError(error)) throw error;
+        const options = await selectGroupOptions(client, organizationId, kind);
+        return {
+          groups: [],
+          options,
+          roleOptions: roles,
+        };
       }
-      const options = await selectGroupOptions(client, organizationId, kind);
-      return {
-        groups: groups.map((group) => ({
-          groupId: String(group.groupId),
-          mode: String(group.mode),
-          createdAt: group.createdAt,
-          updatedAt: group.updatedAt,
-          entries: [...(groupedEntries.get(String(group.groupId))?.values() ?? [])],
-        })),
-        options,
-        roleOptions: roles,
-      };
     });
     return sendData(reply, payload);
   };
