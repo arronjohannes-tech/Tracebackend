@@ -301,19 +301,23 @@ function renderChargeNotificationDialog() {
 
 async function checkChargeNotifications() {
   if (!canRead("charges")) return;
-  const since = readChargeNotificationSince();
-  const params = new URLSearchParams({ limit: "25" });
-  if (since) params.set("since", since);
-  const notifications = await api(`/api/v1/charges/assigned?${params.toString()}`).catch((error) => {
-    if (error.status === 404) return null;
-    throw error;
-  });
-  const assigned = Array.isArray(notifications) ? notifications : [];
-  if (!assigned.length) return;
-  state.chargeNotifications = assigned;
-  renderChargeNotificationDialog();
-  $$("dialog[open]").forEach((dialog) => dialog.close());
-  $("#charge-notification-dialog")?.showModal();
+  try {
+    const since = readChargeNotificationSince();
+    const params = new URLSearchParams({ limit: "25" });
+    if (since) params.set("since", since);
+    const notifications = await api(`/api/v1/charges/assigned?${params.toString()}`).catch((error) => {
+      if (error.status === 404) return null;
+      throw error;
+    });
+    const assigned = Array.isArray(notifications) ? notifications : [];
+    if (!assigned.length) return;
+    state.chargeNotifications = assigned;
+    renderChargeNotificationDialog();
+    $$("dialog[open]").forEach((dialog) => dialog.close());
+    $("#charge-notification-dialog")?.showModal();
+  } catch (error) {
+    console.warn("Charge notifications unavailable", error);
+  }
 }
 
 function showChargeWarnings(shipmentId, warnings) {
@@ -992,7 +996,7 @@ async function reloadData() {
   [state.dashboard, state.shipments, state.charges, state.organization, products, plots, corrections] = await Promise.all([
     api("/api/v1/dashboard"),
     canRead("shipments") ? api("/api/v1/shipments") : [],
-    canRead("charges") ? optionalIfMissing("/api/v1/charges") : [],
+    canRead("charges") ? optional("/api/v1/charges") : [],
     api("/api/v1/organization"),
     canRead("shipments") ? optionalIfMissing("/api/v1/products") : [],
     canRead("plots") ? optional("/api/v1/plots") : [],
