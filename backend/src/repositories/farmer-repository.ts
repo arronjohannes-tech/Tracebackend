@@ -26,12 +26,21 @@ type FarmerRow = {
     latitude: string | null;
     longitude: string | null;
     altitude: string | null;
+    deforestation_risk: string;
+    deforestation_risk_reason: string;
+    deforestation_risk_distance_m: number | null;
+    deforestation_risk_feature_id: string | null;
+    deforestation_risk_feature_layer: string | null;
+    deforestation_risk_feature_name: string | null;
+    deforestation_risk_updated_at: Date | null;
     created_at: Date;
     updated_at: Date;
 };
 
 const columns = `id, code, name, sex, kebele, total_land_holding_size, coffee_farm_unit_size,
-  geometry_type, latitude, longitude, altitude, created_at, updated_at`;
+  geometry_type, latitude, longitude, altitude, deforestation_risk, deforestation_risk_reason,
+  deforestation_risk_distance_m, deforestation_risk_feature_id, deforestation_risk_feature_layer,
+  deforestation_risk_feature_name, deforestation_risk_updated_at, created_at, updated_at`;
 const maxFarmers = 5000;
 const toNumber = (value: string | null) => (value === null ? null : Number(value));
 
@@ -48,6 +57,13 @@ export function farmerJson(row: FarmerRow) {
         latitude: toNumber(row.latitude),
         longitude: toNumber(row.longitude),
         altitude: toNumber(row.altitude),
+        deforestationRisk: row.deforestation_risk,
+        deforestationRiskReason: row.deforestation_risk_reason,
+        deforestationRiskDistanceM: row.deforestation_risk_distance_m,
+        deforestationRiskFeatureId: row.deforestation_risk_feature_id === null ? null : Number(row.deforestation_risk_feature_id),
+        deforestationRiskFeatureLayer: row.deforestation_risk_feature_layer,
+        deforestationRiskFeatureName: row.deforestation_risk_feature_name,
+        deforestationRiskUpdatedAt: row.deforestation_risk_updated_at?.toISOString() ?? null,
         createdAt: row.created_at.toISOString(),
         updatedAt: row.updated_at.toISOString(),
     };

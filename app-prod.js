@@ -4,7 +4,7 @@ import {
   applyTranslations,
   translate,
 } from "./src/i18n.mjs?v=6";
-import { format } from "./src/i18n-prod.mjs?v=7";
+import { format } from "./src/i18n-prod.mjs?v=8";
 import { initEditionSwitch } from "./src/edition.mjs?v=1";
 import {
   backgroundAreas, backgroundResolution, backgroundBbox, bboxContains, bboxKey, bboxTooLarge, buildMapSvg, clampToBbox, createProjection,
@@ -540,6 +540,23 @@ const formatNumber = (value, digits = 3) =>
 const shortId = (id) => String(id ?? "").slice(0, 8);
 const statusBadge = (status) =>
   `<span class="badge ${STATUS_TONE[status] ?? "neutral"}">${escapeHtml(labelFor("prod.status", status))}</span>`;
+const DEFORESTATION_RISK_TONE = {
+  high: "danger",
+  medium: "warning",
+  low: "success",
+  unclassified_no_gps: "neutral",
+  unavailable_no_evidence: "neutral",
+};
+const deforestationRiskLabel = (risk) => labelFor("prod.risk", risk ?? "unavailable_no_evidence");
+const deforestationRiskExplanation = (plot) =>
+  String(plot?.deforestationRiskReason || t("prod.risk.explainFallback"));
+const deforestationRiskBadge = (plot) => {
+  const risk = plot?.deforestationRisk ?? "unavailable_no_evidence";
+  const tone = DEFORESTATION_RISK_TONE[risk] ?? "neutral";
+  return `<button type="button" class="risk-badge ${tone}" data-plot-risk="${escapeHtml(plot.id)}"
+    title="${escapeHtml(t("prod.risk.showExplain"))}" aria-label="${escapeHtml(t("prod.risk.showExplain"))}">
+    ${escapeHtml(deforestationRiskLabel(risk))}</button>`;
+};
 const userRoles = () => state.user?.roles ?? [state.user?.role];
 const canRead = (section) => Boolean(state.user?.permissions?.[section]?.read);
 const canEdit = (section) => Boolean(state.user?.permissions?.[section]?.write);
@@ -2525,10 +2542,11 @@ function renderPlotsOverview() {
           <td>${escapeHtml(plot.supplierName ?? "—")}</td>
           <td>${formatNumber(plot.areaHa, 4)}</td>
           <td>${statusBadge(plot.geofenceStatus)}</td>
+          <td>${deforestationRiskBadge(plot)}</td>
           <td>${escapeHtml(formatDate(plot.capturedAt))}</td>
           <td>${plot.openCorrectionCount > 0 ? statusBadge("open") : "—"}</td>
         </tr>`).join("")
-    : emptyRow(8, "prod.plot.empty");
+    : emptyRow(9, "prod.plot.empty");
 
   $("#corrections-body").innerHTML = corrections.length
     ? corrections.map((correction) => `
@@ -2625,6 +2643,7 @@ function renderPlotPane(plot) {
         [t("prod.plot.supplier"), plot.supplierName],
         [t("prod.plot.area"), formatNumber(plot.areaHa, 4)],
         [t("prod.plot.geofence"), statusBadge(plot.geofenceStatus), true],
+        [t("prod.plot.deforestationRisk"), deforestationRiskBadge(plot), true],
         [t("prod.plot.localResult"), statusBadge(plot.localGeofenceResult), true],
         [t("prod.plot.position"), plot.centroid ? key : ""],
         [t("prod.plot.captured"), formatDateTime(plot.capturedAt)],
@@ -3773,6 +3792,12 @@ document.addEventListener("click", (event) => {
   const correctionPlot = event.target.closest("[data-correction-plot]");
   if (correctionPlot) {
     openCorrectionForm("plot", correctionPlot.dataset.correctionPlot);
+    return;
+  }
+  const plotRisk = event.target.closest("[data-plot-risk]");
+  if (plotRisk) {
+    const plot = state.plots.find((item) => item.id === plotRisk.dataset.plotRisk);
+    if (plot) showToast(`${t("prod.plot.deforestationRisk")}: ${deforestationRiskExplanation(plot)}`, 5600);
     return;
   }
   const plotTab = event.target.closest("[data-plot-tab]");

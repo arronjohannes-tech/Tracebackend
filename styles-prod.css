@@ -3082,6 +3082,37 @@ html[data-layout="classic"] .live-empty {
   background: color-mix(in oklab, var(--forest-light) 70%, white);
 }
 
+.risk-badge {
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: color-mix(in oklab, var(--surface-soft) 82%, var(--line));
+}
+
+.risk-badge.success {
+  background: color-mix(in oklab, var(--forest-light) 70%, white);
+}
+
+.risk-badge.warning {
+  background: color-mix(in oklab, var(--amber) 25%, white);
+}
+
+.risk-badge.danger {
+  background: color-mix(in oklab, var(--red) 30%, white);
+}
+
+.risk-badge:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .polygon-audit-controls {
   display: grid;
   gap: 10px;

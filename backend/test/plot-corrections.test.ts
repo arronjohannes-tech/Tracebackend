@@ -42,6 +42,10 @@ const plotRow = {
   source_updated_at: new Date("2026-10-02T10:00:00.000Z"), polygon, lat: 7.6005, lng: 36.8005,
   computed_area_ha: "1.2300", valid: true, simple: true, duplicate_count: 1,
   eo_status: null, eo_phase: null, eo_operation_id: "11111111-1111-4111-8111-111111111111", open_corrections: 1,
+  deforestation_risk: "medium", deforestation_risk_reason: "Medium risk: within 20 km of Test area (11.4 km).",
+  deforestation_risk_distance_m: 11400, deforestation_risk_feature_id: "8",
+  deforestation_risk_feature_layer: "naturschutzgebiete", deforestation_risk_feature_name: "Test area",
+  deforestation_risk_updated_at: new Date("2026-10-02T10:00:00.000Z"),
 };
 const requestRow = (overrides: Record<string, unknown> = {}) => ({
   id: requestId, scope: "group", group_type: "supplier", group_key: supplierId,
@@ -128,6 +132,8 @@ test("plots are listed with polygon, centroid and computed validation", async ()
   assert.equal(plot.validation.duplicate.state, "fail");
   assert.equal(plot.validation.eo.state, "pending");
   assert.equal(plot.satelliteOperationId, plotRow.eo_operation_id);
+  assert.equal(plot.deforestationRisk, "medium");
+  assert.equal(plot.deforestationRiskDistanceM, 11400);
 });
 
 test("a correction request for a single plot stores one item with the criticised revision", async () => {

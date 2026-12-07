@@ -27,6 +27,13 @@ type PlotRow = {
     eo_phase: string | null;
     eo_operation_id: string | null;
     open_corrections: number;
+    deforestation_risk: string;
+    deforestation_risk_reason: string;
+    deforestation_risk_distance_m: number | null;
+    deforestation_risk_feature_id: string | null;
+    deforestation_risk_feature_layer: string | null;
+    deforestation_risk_feature_name: string | null;
+    deforestation_risk_updated_at: Date | null;
 };
 
 export function plotDetailJson(row: PlotRow) {
@@ -49,6 +56,13 @@ export function plotDetailJson(row: PlotRow) {
         updatedAt: row.source_updated_at.toISOString(),
         openCorrectionCount: Number(row.open_corrections),
         satelliteOperationId: row.eo_operation_id,
+        deforestationRisk: row.deforestation_risk,
+        deforestationRiskReason: row.deforestation_risk_reason,
+        deforestationRiskDistanceM: row.deforestation_risk_distance_m,
+        deforestationRiskFeatureId: row.deforestation_risk_feature_id === null ? null : Number(row.deforestation_risk_feature_id),
+        deforestationRiskFeatureLayer: row.deforestation_risk_feature_layer,
+        deforestationRiskFeatureName: row.deforestation_risk_feature_name,
+        deforestationRiskUpdatedAt: row.deforestation_risk_updated_at?.toISOString() ?? null,
         validation: validatePlot({
             geofenceStatus: row.geofence_status,
             areaHa,
@@ -78,7 +92,10 @@ export async function listPlots(client: PoolClient, organizationId: string, plot
                    >= 0.9 * LEAST(ST_Area(o.polygon), ST_Area(p.polygon))) AS duplicate_count,
            eo.status AS eo_status, eo.phase AS eo_phase, eo.id AS eo_operation_id,
            (SELECT count(*)::int FROM plot_correction_items i
-             WHERE i.organization_id = p.organization_id AND i.plot_id = p.id AND i.status = 'open') AS open_corrections
+             WHERE i.organization_id = p.organization_id AND i.plot_id = p.id AND i.status = 'open') AS open_corrections,
+           p.deforestation_risk, p.deforestation_risk_reason, p.deforestation_risk_distance_m,
+           p.deforestation_risk_feature_id, p.deforestation_risk_feature_layer,
+           p.deforestation_risk_feature_name, p.deforestation_risk_updated_at
       FROM plots p
       LEFT JOIN suppliers s ON s.organization_id = p.organization_id AND s.id = p.supplier_id
       LEFT JOIN LATERAL (

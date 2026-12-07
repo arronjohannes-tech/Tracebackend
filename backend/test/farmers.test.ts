@@ -39,6 +39,13 @@ const row = (overrides: Record<string, unknown> = {}) => ({
   latitude: "7.800300",
   longitude: "36.144248",
   altitude: null,
+  deforestation_risk: "low",
+  deforestation_risk_reason: "Low risk: nearest protected area X is 36.2 km away.",
+  deforestation_risk_distance_m: 36200,
+  deforestation_risk_feature_id: "8",
+  deforestation_risk_feature_layer: "naturschutzgebiete",
+  deforestation_risk_feature_name: "Test area",
+  deforestation_risk_updated_at: new Date("2026-10-01T10:00:00.000Z"),
   created_at: new Date("2026-10-01T10:00:00.000Z"),
   updated_at: new Date("2026-10-01T10:00:00.000Z"),
   ...overrides,
@@ -99,6 +106,8 @@ test("farmers are listed with numeric fields", async () => {
   assert.equal(farmer.coffeeFarmUnitSize, 0.01);
   assert.equal(farmer.totalLandHoldingSize, null);
   assert.equal(farmer.latitude, 7.8003);
+  assert.equal(farmer.deforestationRisk, "low");
+  assert.equal(farmer.deforestationRiskDistanceM, 36200);
 });
 
 test("a farmer without a code receives the next free number", async () => {
