@@ -170,6 +170,20 @@ export function initFarmerManagement({
 
   const formatSize = (value) => (value === null ? "—" : Number(value).toLocaleString(document.documentElement.lang || "de", { maximumFractionDigits: 4 }));
   const formatCoordinate = (value) => (value === null ? "—" : value.toFixed(6));
+  const riskLabel = (risk) => t(`prod.risk.${risk ?? "unavailable_no_evidence"}`);
+  const riskTone = (risk) => ({
+    high: "danger",
+    medium: "warning",
+    low: "success",
+    unclassified_no_gps: "neutral",
+    unavailable_no_evidence: "neutral",
+  }[risk] || "neutral");
+  const farmerRiskExplanation = (farmer) => String(farmer?.deforestationRiskReason || t("prod.farmer.riskFallback"));
+  const farmerRiskBadge = (farmer) => {
+    const risk = farmer?.deforestationRisk ?? "unavailable_no_evidence";
+    return `<button type="button" class="risk-badge ${riskTone(risk)}" data-farmer-risk="${esc(farmer.id)}"
+      aria-label="${esc(t("prod.risk.showExplain"))}">${esc(riskLabel(risk))}</button>`;
+  };
 
   function filtered() {
     return sortFarmers(filterFarmers(farmers, view), view.sortKey, view.sortDirection);
@@ -214,12 +228,13 @@ export function initFarmerManagement({
           <td data-label="${esc(t("prod.farmer.coffeeSize"))}">${formatSize(farmer.coffeeFarmUnitSize)}</td>
           <td data-label="${esc(t("prod.farmer.latitude"))}">${formatCoordinate(farmer.latitude)}</td>
           <td data-label="${esc(t("prod.farmer.longitude"))}">${formatCoordinate(farmer.longitude)}</td>
+          <td data-label="${esc(t("prod.farmer.deforestationRisk"))}">${farmerRiskBadge(farmer)}</td>
           <td class="row-actions" data-label="">
             ${writable ? `<button type="button" class="secondary-button" data-farmer-edit="${esc(farmer.id)}">${esc(t("prod.common.edit"))}</button>` : ""}
             ${deletable ? `<button type="button" class="danger-button" data-farmer-delete="${esc(farmer.id)}">${esc(t("prod.common.delete"))}</button>` : ""}
           </td>
         </tr>`).join("")
-      : `<tr><td colspan="10"><div class="live-empty">${esc(t(farmers.length ? "prod.farmer.noMatch" : "prod.farmer.empty"))}</div></td></tr>`;
+      : `<tr><td colspan="11"><div class="live-empty">${esc(t(farmers.length ? "prod.farmer.noMatch" : "prod.farmer.empty"))}</div></td></tr>`;
     document.querySelectorAll("[data-farmer-sort]").forEach((button) => {
       const active = button.dataset.farmerSort === view.sortKey;
       button.closest("th").setAttribute("aria-sort", active ? (view.sortDirection === "asc" ? "ascending" : "descending") : "none");
@@ -544,6 +559,12 @@ export function initFarmerManagement({
     if (event.target.checked) selected.add(id);
     else selected.delete(id);
     render();
+  });
+  $("#farmers-body").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-farmer-risk]");
+    if (!button) return;
+    const farmer = farmers.find((item) => item.id === button.dataset.farmerRisk);
+    if (farmer) showToast(`${t("prod.farmer.deforestationRisk")}: ${farmerRiskExplanation(farmer)}`, 5600);
   });
 
   return { load, render, clear };

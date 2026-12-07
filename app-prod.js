@@ -4,7 +4,7 @@ import {
   applyTranslations,
   translate,
 } from "./src/i18n.mjs?v=6";
-import { format } from "./src/i18n-prod.mjs?v=8";
+import { format } from "./src/i18n-prod.mjs?v=9";
 import { initEditionSwitch } from "./src/edition.mjs?v=1";
 import {
   backgroundAreas, backgroundResolution, backgroundBbox, bboxContains, bboxKey, bboxTooLarge, buildMapSvg, clampToBbox, createProjection,
@@ -14,7 +14,7 @@ import {
 import { canRequestSatellite, satelliteOutcome } from "./src/satellite.mjs?v=1";
 import { initAccessManagement } from "./src/access-management.mjs?v=1";
 import { initRegistrationManagement } from "./src/registration-management.mjs?v=1";
-import { initFarmerManagement } from "./src/farmer-management.mjs?v=2";
+import { initFarmerManagement } from "./src/farmer-management.mjs?v=3";
 import { initPasswordRecovery } from "./src/password-recovery.mjs?v=2";
 import { initGooglePlotMap } from "./src/google-plot-map.mjs?v=2";
 import { enhanceFrontpage } from "./src/frontpage-ui.mjs?v=1";

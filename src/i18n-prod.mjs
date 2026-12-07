@@ -581,6 +581,7 @@ const rows = [
   ["prod.farmer.kebele", "Kebele", "Kebele", "ቀበሌ"],
   ["prod.farmer.totalLand", "Gesamtfläche", "Total land holding", "ጠቅላላ መሬት"],
   ["prod.farmer.coffeeSize", "Kaffeefläche", "Coffee farm size", "የቡና እርሻ መጠን"],
+  ["prod.farmer.deforestationRisk", "Entwaldungsrisiko", "Deforestation risk", "የደን መጥፋት አደጋ"],
   ["prod.farmer.geometryType", "Geometrietyp", "Geometry type", "የጂኦሜትሪ ዓይነት"],
   ["prod.farmer.latitude", "Breitengrad", "Latitude", "ኬክሮስ"],
   ["prod.farmer.longitude", "Längengrad", "Longitude", "ኬንትሮስ"],
@@ -619,6 +620,7 @@ const rows = [
   ["prod.farmer.importReviewInvalidRows", "Mindestens eine Zeile war ungültig (z. B. Zeile {n}). Nur gültige Zeilen werden angezeigt.", "At least one row was invalid (e.g. row {n}). Only valid rows are shown.", "ቢያንስ አንድ ረድፍ ልክ አልነበረም (ለምሳሌ ረድፍ {n})። ልክ ያሉ ረድፎች ብቻ ተቀርበዋል።"],
   ["prod.farmer.importSave", "Import speichern", "Save import", "ማስመጣትን አስቀምጥ"],
   ["prod.farmer.invalidCoordinates", "Koordinaten außerhalb des gültigen Bereichs.", "Coordinates are outside the valid range.", "መጋጠሚያዎች ከተፈቀደው ክልል ውጭ ናቸው።"],
+  ["prod.farmer.riskFallback", "Für diesen Farmer liegt keine Risikobegründung vor.", "No risk explanation is available for this farmer.", "ለዚህ ገበሬ የአደጋ ማብራሪያ አልተገኘም።"],
 ];
 
 export const prodTranslations = { de: {}, en: {}, am: {} };
