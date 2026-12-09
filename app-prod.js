@@ -4,7 +4,7 @@ import {
   applyTranslations,
   translate,
 } from "./src/i18n.mjs?v=6";
-import { format } from "./src/i18n-prod.mjs?v=9";
+import { format } from "./src/i18n-prod.mjs?v=10";
 import { initEditionSwitch } from "./src/edition.mjs?v=1";
 import {
   backgroundAreas, backgroundResolution, backgroundBbox, bboxContains, bboxKey, bboxTooLarge, buildMapSvg, clampToBbox, createProjection,
@@ -35,6 +35,12 @@ const CORRECTION_CATEGORIES = ["geometry", "area", "geofence", "duplicate", "evi
 const CHECK_GLYPH = { ok: "✓", fail: "!", pending: "·" };
 const WRITE_ROLES = ["system_admin", "org_admin", "reviewer"];
 const ADMIN_ROLES = ["system_admin", "org_admin"];
+const DEFAULT_PLOT_PANEL_PREFERENCES = Object.freeze({
+  automatedEvidenceVisible: true,
+  polygonAuditVisible: true,
+  automatedEvidenceCollapsed: false,
+  polygonAuditCollapsed: false,
+});
 const STATUS_TONE = {
   planned: "neutral", in_transit: "warning", arrived: "success", cancelled: "danger",
   pending: "neutral", inside: "success", approved: "success", outside: "warning",
@@ -112,6 +118,7 @@ const state = {
   satelliteKeys: new Map(),
   satelliteErrors: new Map(),
   satelliteImages: new Map(),
+  plotPanels: loadPlotPanelPreferences(),
   plotAudit: {
     running: false,
     statusKey: "prod.audit.idle",
@@ -519,6 +526,34 @@ function initialLanguage() {
   if (browser.startsWith("am")) return "am";
   if (browser.startsWith("en")) return "en";
   return "de";
+}
+
+function loadPlotPanelPreferences() {
+  try {
+    const raw = localStorage.getItem("sctracker.plotPanels");
+    if (!raw) return { ...DEFAULT_PLOT_PANEL_PREFERENCES };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return { ...DEFAULT_PLOT_PANEL_PREFERENCES };
+    return {
+      automatedEvidenceVisible: parsed.automatedEvidenceVisible !== false,
+      polygonAuditVisible: parsed.polygonAuditVisible !== false,
+      automatedEvidenceCollapsed: parsed.automatedEvidenceCollapsed === true,
+      polygonAuditCollapsed: parsed.polygonAuditCollapsed === true,
+    };
+  } catch {
+    return { ...DEFAULT_PLOT_PANEL_PREFERENCES };
+  }
+}
+
+function savePlotPanelPreferences() {
+  localStorage.setItem("sctracker.plotPanels", JSON.stringify(state.plotPanels));
+}
+
+function setPlotPanelPreference(key, value, { rerender = true } = {}) {
+  if (!(key in DEFAULT_PLOT_PANEL_PREFERENCES)) return;
+  state.plotPanels[key] = Boolean(value);
+  savePlotPanelPreferences();
+  if (rerender) renderPlots();
 }
 
 const t = (key, values) => {
@@ -1435,12 +1470,22 @@ async function runPlotAuditOnServer(items, user, organizationId) {
 function renderPlotAuditPanel() {
   const panel = $("#plot-audit-panel");
   if (!panel) return;
-  const visible = state.plotTab === "all" && canRead("plots");
+  const visible = state.plotTab === "all" && canRead("plots") && state.plotPanels.automatedEvidenceVisible;
   panel.hidden = !visible;
   if (!visible) return;
 
   const runButton = $("[data-plot-audit-run]", panel);
-  runButton.disabled = state.plotAudit.running || !state.plots.length;
+  if (runButton) runButton.disabled = state.plotAudit.running || !state.plots.length;
+
+  const collapsed = state.plotPanels.automatedEvidenceCollapsed;
+  const toggleButton = $("[data-panel-toggle='plot-audit']", panel);
+  const content = $("[data-panel-content]", panel);
+  if (toggleButton) {
+    toggleButton.setAttribute("aria-expanded", String(!collapsed));
+    const text = $("span", toggleButton);
+    if (text) text.textContent = t(collapsed ? "prod.panel.expand" : "prod.panel.collapse");
+  }
+  if (content) content.hidden = collapsed;
 
   const entries = state.plots
     .map((plot) => ({ plot, result: state.plotAudit.results.get(plot.id) ?? null }))
@@ -1711,9 +1756,19 @@ async function runPolygonAudit(itemId = null) {
 function renderPolygonAuditPanel() {
   const panel = $("#polygon-audit-panel");
   if (!panel) return;
-  const visible = state.plotTab === "all" && canRead("plots");
+  const visible = state.plotTab === "all" && canRead("plots") && state.plotPanels.polygonAuditVisible;
   panel.hidden = !visible;
   if (!visible) return;
+
+  const collapsed = state.plotPanels.polygonAuditCollapsed;
+  const toggleButton = $("[data-panel-toggle='polygon-audit']", panel);
+  const content = $("[data-panel-content]", panel);
+  if (toggleButton) {
+    toggleButton.setAttribute("aria-expanded", String(!collapsed));
+    const text = $("span", toggleButton);
+    if (text) text.textContent = t(collapsed ? "prod.panel.expand" : "prod.panel.collapse");
+  }
+  if (content) content.hidden = collapsed;
 
   const items = polygonAuditItems();
   const status = $("#polygon-audit-status");
@@ -1721,7 +1776,7 @@ function renderPolygonAuditPanel() {
   status.textContent = state.polygonAudit.statusMessage || t(state.polygonAudit.statusKey);
 
   const runAllButton = $("[data-polygon-audit-run-all]", panel);
-  runAllButton.disabled = state.polygonAudit.running || !items.length;
+  if (runAllButton) runAllButton.disabled = state.polygonAudit.running || !items.length;
   const layerSelect = $("#polygon-audit-layer-select");
   if (layerSelect) {
     const layers = polygonAuditLayers();
@@ -3659,6 +3714,10 @@ function openProfile() {
   $("#profile-role").textContent = labelFor("prod.role", user?.role);
   $("#profile-email").textContent = user?.email ?? "—";
   $("#profile-organization").textContent = state.organization?.name ?? "—";
+  const showPlotAudit = $("#profile-toggle-plot-audit");
+  const showPolygonAudit = $("#profile-toggle-polygon-audit");
+  if (showPlotAudit) showPlotAudit.checked = state.plotPanels.automatedEvidenceVisible;
+  if (showPolygonAudit) showPolygonAudit.checked = state.plotPanels.polygonAuditVisible;
   $("#profile-dialog").showModal();
 }
 
@@ -3712,6 +3771,15 @@ document.addEventListener("click", (event) => {
   }
   if (event.target.closest("[data-polygon-audit-run-all]")) {
     void runPolygonAudit();
+    return;
+  }
+  const panelToggle = event.target.closest("[data-panel-toggle]");
+  if (panelToggle) {
+    if (panelToggle.dataset.panelToggle === "plot-audit") {
+      setPlotPanelPreference("automatedEvidenceCollapsed", !state.plotPanels.automatedEvidenceCollapsed);
+    } else if (panelToggle.dataset.panelToggle === "polygon-audit") {
+      setPlotPanelPreference("polygonAuditCollapsed", !state.plotPanels.polygonAuditCollapsed);
+    }
     return;
   }
   const polygonSelect = event.target.closest("[data-polygon-audit-select]");
@@ -3981,6 +4049,10 @@ $$(".nav-folder-toggle").forEach((toggle) => {
 
 $$("[data-language]").forEach((button) =>
   button.addEventListener("click", () => setLanguage(button.dataset.language)));
+$("#profile-toggle-plot-audit")?.addEventListener("change", (event) =>
+  setPlotPanelPreference("automatedEvidenceVisible", Boolean(event.target.checked)));
+$("#profile-toggle-polygon-audit")?.addEventListener("change", (event) =>
+  setPlotPanelPreference("polygonAuditVisible", Boolean(event.target.checked)));
 
 window.addEventListener("hashchange", () => showView(location.hash.slice(1) || "overview"));
 
