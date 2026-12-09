@@ -332,6 +332,7 @@ const rows = [
   ["prod.status.initiated", "Gestartet", "Initiated", "ተጀምሯል"],
   ["prod.status.uploaded", "Hochgeladen", "Uploaded", "ተጭኗል"],
   ["nav.partner", "Partner", "Partner", "ፓርትነር"],
+  ["nav.services", "Services", "Services", "አገልግሎቶች"],
   ["nav.plots", "PlotAudit", "PlotAudit", "PlotAudit"],
   ["title.plots", "PlotAudit", "PlotAudit", "PlotAudit"],
   ["plot.eyebrow", "PLOTAUDIT", "PLOTAUDIT", "ፕሎትኦዲት"],
