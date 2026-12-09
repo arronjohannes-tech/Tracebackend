@@ -51,6 +51,7 @@ export type Plot = {
   id: string;
   supplierId?: string;
   shipmentId?: string;
+  completeAssignedPartner?: boolean;
   documentId?: string;
   producer: string;
   farmName: string;
@@ -83,6 +84,26 @@ export type Supplier = {
 };
 
 export type ShipmentStatus = "planned" | "in_transit" | "arrived" | "cancelled";
+
+export type AssignedPartner = {
+  id: string;
+  name: string;
+  region: string;
+  type: "P";
+};
+
+export type AssignedShipment = {
+  id: string;
+  reference: string;
+  product: string;
+  originCountry: string;
+  originRegion: string;
+  destination: string;
+  status: ShipmentStatus;
+  partners: AssignedPartner[];
+};
+
+export type CompletedAssignment = { shipmentId: string; supplierId: string };
 
 export type Shipment = {
   id: string;
@@ -169,6 +190,9 @@ export type PersistedState = {
   conflicts: SyncConflict[];
   geofences: OrganizationGeofence[];
   lastSyncAt: string | null;
+  assignedShipments?: AssignedShipment[];
+  completedAssignments?: CompletedAssignment[];
+  syncedLocalPlotIds?: string[];
 };
 
 export type LegacyPlotDraft = {

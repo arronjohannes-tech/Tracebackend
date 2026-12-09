@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import { versionMatches } from "../src/domain/sync.ts";
 import { createDocumentService } from "../src/services/document-service.ts";
-import { applyPlot } from "../src/repositories/sync-repository.ts";
+import { applyPlot, completeAssignedPartner } from "../src/repositories/sync-repository.ts";
+import { listAssignedShipments } from "../src/repositories/shipment-repository.ts";
 const root=path.resolve(".test-runtime",randomUUID()),data=path.join(root,"database"),password=randomBytes(24).toString("hex"),pw=path.join(root,"password");
 await mkdir(root,{recursive:true});await writeFile(pw,password);
 const listener=net.createServer();await new Promise(resolve=>listener.listen(0,"127.0.0.1",resolve));
@@ -55,10 +56,15 @@ try {
  await assert.rejects(a.query("INSERT INTO shipments(organization_id,reference,quantity_kg,supplier_id) VALUES($1,'IMP-4',5,$2)",[invitedOrg,randomUUID()]),/foreign key/);
  await a.query("UPDATE shipments SET status='arrived' WHERE id=$1",[shipment.id]);
  assert.equal((await a.query("SELECT updated_at>created_at AS touched FROM shipments WHERE id=$1",[shipment.id])).rows[0].touched,true);
+ await a.query("ALTER TABLE shipments ADD COLUMN customer_id uuid");
  await a.query("CREATE TABLE shipment_suppliers(organization_id uuid,shipment_id uuid,supplier_id uuid)");
+ await a.query("CREATE TABLE shipment_producer_allocations(organization_id uuid,shipment_id uuid,producer_id uuid)");
  const secondSupplier=randomUUID(),foreignSupplier=randomUUID(),foreignOrg=randomUUID();
+ const allocatedProducer=randomUUID(),foreignProducer=randomUUID();
  await a.query("INSERT INTO shipment_suppliers VALUES($1,$2,$3),($4,$2,$5)",
   [invitedOrg,shipment.id,secondSupplier,foreignOrg,foreignSupplier]);
+ await a.query("INSERT INTO shipment_producer_allocations VALUES($1,$2,$3),($4,$2,$5)",
+  [invitedOrg,shipment.id,allocatedProducer,foreignOrg,foreignProducer]);
  const reachedInsert=new Error("plot insert reached");
  const syncClient={async query(text,values){
   if(text.includes("FROM plots")) return {rows:[],rowCount:0};
@@ -69,10 +75,40 @@ try {
  const operation={entityId:randomUUID(),baseVersion:0,payload:{shipmentId:shipment.id,supplierId:secondSupplier}};
  const geofence={geofenceStatus:"pending",localGeofenceResult:"pending"};
  await assert.rejects(applyPlot(syncClient,invitedOrg,operation,polygon,geofence),error=>error===reachedInsert);
+ await assert.rejects(applyPlot(syncClient,invitedOrg,{...operation,payload:{...operation.payload,supplierId:allocatedProducer}},polygon,geofence),
+  error=>error===reachedInsert);
+ await assert.rejects(applyPlot(syncClient,invitedOrg,{...operation,payload:{...operation.payload,supplierId:foreignProducer}},polygon,geofence),
+  error=>error.code==="SHIPMENT_SUPPLIER_MISMATCH");
  await assert.rejects(applyPlot(syncClient,invitedOrg,{...operation,payload:{...operation.payload,supplierId:foreignSupplier}},polygon,geofence),
   error=>error.code==="SHIPMENT_SUPPLIER_MISMATCH");
  await assert.rejects(applyPlot(syncClient,foreignOrg,operation,polygon,geofence),
   error=>error.code==="SHIPMENT_NOT_AVAILABLE");
+ await a.query(`ALTER TABLE suppliers ADD COLUMN name text, ADD COLUMN region text, ADD COLUMN supplier_type text;
+ CREATE TABLE charges(organization_id uuid, shipment_id uuid, status text, assignment_notified_at timestamptz, agent_user_id uuid, agent_group_id text);
+ CREATE TABLE user_group_members(organization_id uuid,group_id text,member_key text);
+ CREATE TABLE assigned_partner_completions(organization_id uuid,user_id uuid,shipment_id uuid,supplier_id uuid,plot_id uuid,
+   UNIQUE(organization_id,user_id,shipment_id,supplier_id));`);
+ await a.query("UPDATE suppliers SET name='Supplier',region='Oromia',supplier_type='P' WHERE id=$1",[shipmentSupplier]);
+ await a.query("INSERT INTO suppliers(id,organization_id,name,region,supplier_type) VALUES($1,$2,'Producer','Sidama','P')",[allocatedProducer,invitedOrg]);
+ await a.query("INSERT INTO shipment_suppliers VALUES($1,$2,$3)",[invitedOrg,shipment.id,shipmentSupplier]);
+ await a.query("INSERT INTO charges VALUES($1,$2,'assigned',now(),$3,NULL)",[invitedOrg,shipment.id,inviter]);
+ const assigned=await listAssignedShipments(a,invitedOrg,inviter);
+ assert.equal(assigned.length,1);
+ assert.deepEqual(assigned[0].partners.map(partner=>partner.name),["Producer","Supplier"]);
+ assert.equal((await listAssignedShipments(a,invitedOrg,randomUUID())).length,0);
+ assert.equal((await listAssignedShipments(a,foreignOrg,inviter)).length,0);
+ const completedPlot=randomUUID();
+ await assert.rejects(completeAssignedPartner(a,invitedOrg,randomUUID(),shipment.id,allocatedProducer,completedPlot),
+  error=>error.code==="ASSIGNMENT_NOT_AVAILABLE");
+ await completeAssignedPartner(a,invitedOrg,inviter,shipment.id,allocatedProducer,completedPlot);
+ await completeAssignedPartner(a,invitedOrg,inviter,shipment.id,allocatedProducer,completedPlot);
+ assert.deepEqual((await listAssignedShipments(a,invitedOrg,inviter))[0].partners.map(partner=>partner.name),["Supplier"]);
+ await a.query("UPDATE charges SET agent_user_id=NULL,agent_group_id='agents'");
+ await a.query("INSERT INTO user_group_members VALUES($1,'agents',$2)",[invitedOrg,inviter]);
+ assert.equal((await listAssignedShipments(a,invitedOrg,inviter)).length,1);
+ await a.query("UPDATE charges SET status='completed'");
+ assert.equal((await listAssignedShipments(a,invitedOrg,inviter)).length,0);
+ await a.query("DROP TABLE assigned_partner_completions");
  assert.equal((await a.query("DELETE FROM shipments WHERE id=$1 RETURNING id",[shipment.id])).rowCount,1);
  assert.equal((await a.query("SELECT count(*)::int AS count FROM pg_policies WHERE tablename='shipments'")).rows[0].count,1);
  console.log("PASS: shipments migration enforces uniqueness, status, quantity and supplier integrity.");
@@ -122,6 +158,9 @@ try {
    resource_id uuid, ip inet, user_agent text, details jsonb);`);
  await a.query(await readFile(new URL("../migrations/018_plot_region.sql",import.meta.url),"utf8"));
  await a.query(await readFile(new URL("../migrations/019_document_plot.sql",import.meta.url),"utf8"));
+ await a.query("CREATE UNIQUE INDEX shipments_org_id_test_idx ON shipments(organization_id,id)");
+ await a.query(await readFile(new URL("../migrations/030_assigned_partner_completions.sql",import.meta.url),"utf8"));
+ assert.equal((await a.query("SELECT relrowsecurity AND relforcerowsecurity AS forced FROM pg_class WHERE relname='assigned_partner_completions'")).rows[0].forced,true);
  const owner=randomUUID(), plotId=randomUUID(), otherOrg=randomUUID(), otherPlot=randomUUID();
  await a.query("INSERT INTO organizations(id) VALUES($1)",[otherOrg]);
  await a.query("INSERT INTO users(id,organization_id) VALUES($1,$2)",[owner,invitedOrg]);
@@ -147,6 +186,27 @@ try {
   await assert.rejects(service.initiate(auth,audit,{fileName:"plot.pdf",mimeType:"application/pdf",size:3,plotId:otherPlot},"test-upload-key"),/metadata differs/i);
  } finally { await documentPool.end(); }
  console.log("PASS: migrations 018-019 and document upload, completion, tenant isolation and retrieval on real PostgreSQL.");
+ await a.query(`CREATE SCHEMA migration_prerequisites;
+ SET search_path TO migration_prerequisites, public;
+ CREATE TYPE user_role AS ENUM ('field_agent');
+ CREATE TABLE organizations(id uuid PRIMARY KEY);
+ CREATE TABLE users(id uuid PRIMARY KEY, organization_id uuid REFERENCES organizations(id));
+ CREATE TABLE suppliers(id uuid, organization_id uuid, PRIMARY KEY(organization_id,id));
+ CREATE TABLE shipments(id uuid, organization_id uuid, PRIMARY KEY(organization_id,id));
+ CREATE TABLE role_permissions(section text);`);
+ await a.query(await readFile(new URL("../migrations/026a_charge_assignment_prerequisites.sql",import.meta.url),"utf8"));
+ await a.query(await readFile(new URL("../migrations/027_charges.sql",import.meta.url),"utf8"));
+ const groupOrg=randomUUID(), groupUser=randomUUID(), groupShipment=randomUUID();
+ await a.query("INSERT INTO organizations VALUES($1)",[groupOrg]);
+ await a.query("INSERT INTO users VALUES($1,$2)",[groupUser,groupOrg]);
+ await a.query("INSERT INTO shipments VALUES($1,$2)",[groupShipment,groupOrg]);
+ await a.query("INSERT INTO user_groups(organization_id,group_id,mode) VALUES($1,'agents','different')",[groupOrg]);
+ await a.query("INSERT INTO user_group_members(organization_id,group_id,sequence_id,member_key,organization_roles) VALUES($1,'agents',1,$2,$3::user_role[])",[groupOrg,groupUser,["field_agent"]]);
+ await a.query("INSERT INTO charges(organization_id,shipment_id,farm_name,quantity_kg,created_by,agent_group_id) VALUES($1,$2,'Farm',1,$3,'agents')",[groupOrg,groupShipment,groupUser]);
+ assert.equal((await a.query("SELECT count(*)::int AS count FROM user_group_members WHERE member_key=$1",[groupUser])).rows[0].count,1);
+ assert.equal((await a.query("SELECT relrowsecurity AND relforcerowsecurity AS forced FROM pg_class WHERE oid='user_group_members'::regclass")).rows[0].forced,true);
+ await a.query("SET search_path TO public");
+ console.log("PASS: assignment prerequisites and migration 027 create usable tenant-scoped groups and charges.");
  console.log("PostGIS and full schema migration not covered; isolated minimal tables used.");
 } finally {
  await Promise.allSettled([a?.query("ROLLBACK"),b?.query("ROLLBACK")]);

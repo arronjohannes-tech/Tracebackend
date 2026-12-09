@@ -70,7 +70,11 @@ export type Translation = {
     keepLocal: string;
     useServer: string;
   };
-  home: { title: string; intro: string; suppliers: string; plots: string; documents: string };
+  home: {
+    title: string; intro: string; suppliers: string; plots: string; documents: string;
+    shipments: string; partners: string; emptyAssigned: string; usePartner: string;
+    partnerDetails: string; assignmentOffline: string;
+  };
   suppliers: {
     title: string;
     description: string;
@@ -257,6 +261,8 @@ export const translations = {
     home: {
       title: "Feldübersicht", intro: "Offline erfassen, sicher synchronisieren und Compliance-Vorgänge verfolgen.",
       suppliers: "Lieferanten", plots: "Kaffee-Plots", documents: "Dokumente",
+      shipments: "Sendungen", partners: "Partner", emptyAssigned: "Keine zugeordneten Sendungen.",
+      usePartner: "Verwenden", partnerDetails: "Partnerdetails", assignmentOffline: "Zuletzt geladene Zuordnungen (offline)",
     },
     suppliers: {
       title: "Lieferanten", description: "Lieferanten werden offline angelegt und über die Outbox synchronisiert.",
@@ -387,6 +393,8 @@ export const translations = {
     home: {
       title: "Field overview", intro: "Capture offline, synchronise safely, and track compliance operations.",
       suppliers: "Suppliers", plots: "Coffee plots", documents: "Documents",
+      shipments: "Shipments", partners: "Partners", emptyAssigned: "No assigned shipments.",
+      usePartner: "Use", partnerDetails: "Partner details", assignmentOffline: "Last loaded assignments (offline)",
     },
     suppliers: {
       title: "Suppliers", description: "Suppliers are created offline and synchronised through the outbox.",
@@ -516,6 +524,8 @@ export const translations = {
     home: {
       title: "የመስክ አጠቃላይ እይታ", intro: "ከመስመር ውጭ መዝግብ፣ በደህንነት አመሳስል እና የተገዢነት ሂደቶችን ተከታተል።",
       suppliers: "አቅራቢዎች", plots: "የቡና መሬቶች", documents: "ሰነዶች",
+      shipments: "ጭነቶች", partners: "አጋሮች", emptyAssigned: "የተመደበ ጭነት የለም።",
+      usePartner: "ተጠቀም", partnerDetails: "የአጋር ዝርዝሮች", assignmentOffline: "በመጨረሻ የተጫኑ ምደባዎች (ከመስመር ውጭ)",
     },
     suppliers: {
       title: "አቅራቢዎች", description: "አቅራቢዎች ከመስመር ውጭ ይፈጠራሉ እና በመላኪያ ወረፋ ይመሳሰላሉ።",
@@ -646,6 +656,8 @@ export const translations = {
     home: {
       title: "ሓፈሻዊ እዋን መስክ", intro: "ካብ መስመር ወጻኢ መዝግቡ፣ ብውሕስነት ኣመሳስሉ፣ መስርሓት ምኽባር ሕጊ ተኸታተሉ።",
       suppliers: "ኣቕረብቲ", plots: "ግራውቲ ቡን", documents: "ሰነዳት",
+      shipments: "ጽዕነታት", partners: "መሻርኽቲ", emptyAssigned: "ዝተመደበ ጽዕነት የለን።",
+      usePartner: "ተጠቐም", partnerDetails: "ዝርዝር መሻርኽቲ", assignmentOffline: "ናይ መወዳእታ ዝተጻዕኑ ምደባታት (ካብ መስመር ወጻኢ)",
     },
     suppliers: {
       title: "ኣቕረብቲ", description: "ኣቕረብቲ ካብ መስመር ወጻኢ ይፍጠሩን ብመስርዕ ልኡኽ ይመሳሰሉን።",
@@ -779,6 +791,8 @@ export const translations = {
     home: {
       title: "Haala hojii dirree", intro: "Toora ala galmeessi, nageenyaan walsimsiisi, hojiiwwan ulaagaalee hordofi.",
       suppliers: "Dhiyeessitoota", plots: "Lafa buna", documents: "Sanadoota",
+      shipments: "Ergaawwan", partners: "Michoota", emptyAssigned: "Ergaan ramadame hin jiru.",
+      usePartner: "Fayyadami", partnerDetails: "Ibsa michuu", assignmentOffline: "Ramaddii yeroo dhumaa fe'ame (toora ala)",
     },
     suppliers: {
       title: "Dhiyeessitoota", description: "Dhiyeessitoonni toora ala galmaa'anii tarree ergaatiin walsimu.",

@@ -51,6 +51,10 @@ export function createShipmentService(pool: Pool) {
         list: (auth: AuthContext, organizationId: string) =>
             withContext(pool, auth, (client) => repository.listShipments(client, organizationId)),
 
+        listAssigned: (auth: AuthContext, organizationId: string) =>
+            withContext(pool, auth, (client) =>
+                repository.listAssignedShipments(client, organizationId, auth.userId)),
+
         async get(auth: AuthContext, organizationId: string, id: string) {
             const shipment = await withContext(pool, auth, (client) =>
                 repository.getShipment(client, organizationId, id));

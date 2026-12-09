@@ -125,6 +125,9 @@ function fakePool(
       if (text.includes("FROM plots")) {
         return { rows: linkedPlot ? [{ id: "plot-id" }] : [], rowCount: linkedPlot ? 1 : 0 } as QueryResult;
       }
+      if (text.includes("FROM shipments s") && text.includes("FROM charges c")) {
+        return { rows: [{ id: shipmentId, reference: "IMP-1", partners: [] }], rowCount: 1 } as QueryResult;
+      }
       if (text.includes("FROM shipments s")) {
         const wantsUpdate = calls.some((call) => call.text.includes("UPDATE shipments"));
         return {
@@ -192,6 +195,14 @@ test("shipments can be listed with typed fields", async () => {
   assert.equal(shipment.createdAt, "2026-10-01T10:00:00.000Z");
 });
 
+test("assigned shipment endpoint scopes its query to the authenticated user and organization", async () => {
+  const { response, calls } = await request("field_agent", { method: "GET", url: "/api/v1/shipments/assigned" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().data[0].id, shipmentId);
+  const query = calls.find((call) => call.text.includes("FROM charges c"));
+  assert.deepEqual(query?.values, [organizationId, userId]);
+});
+
 test("shipments are created with validated, tenant-scoped data", async () => {
   const { response, calls } = await request("org_admin", {
     method: "POST",
@@ -245,7 +256,7 @@ test("a shipment linked to a plot cannot remove its supplier", async () => {
   assert.equal(response.json().error.code, "SHIPMENT_SUPPLIER_MISMATCH");
   const plotCheck = calls.find((call) => call.text.includes("FROM plots"));
   assert.match(plotCheck!.text, /supplier_id = ANY\(\$3::uuid\[\]\)/);
-  assert.deepEqual(plotCheck!.values, [organizationId, shipmentId, [altSupplierId]]);
+  assert.deepEqual(plotCheck!.values, [organizationId, shipmentId, [altSupplierId, customerId]]);
 });
 
 test("shipment updates check every retained supplier against linked plots", async () => {
@@ -256,7 +267,7 @@ test("shipment updates check every retained supplier against linked plots", asyn
   });
   assert.equal(response.statusCode, 200);
   const plotCheck = calls.find((call) => call.text.includes("FROM plots"));
-  assert.deepEqual(plotCheck!.values, [organizationId, shipmentId, [supplierId, altSupplierId]]);
+  assert.deepEqual(plotCheck!.values, [organizationId, shipmentId, [supplierId, altSupplierId, customerId]]);
 });
 
 test("only administrators may delete shipments", async () => {

@@ -25,6 +25,9 @@ export async function registerShipmentRoutes(
     app.get("/api/v1/shipments", secured, async (request, reply) =>
         sendData(reply, await service.list(authOf(request), organizationFromRequest(request))));
 
+    app.get("/api/v1/shipments/assigned", secured, async (request, reply) =>
+        sendData(reply, await service.listAssigned(authOf(request), organizationFromRequest(request))));
+
     app.get("/api/v1/shipments/:id", secured, async (request, reply) => {
         const { id } = parse(idParams, request.params);
         return sendData(reply, await service.get(authOf(request), organizationFromRequest(request), id));

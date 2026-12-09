@@ -46,6 +46,8 @@ import {
   parsePolygon,
   type GeoJsonPolygon,
   type GpsTrackPoint,
+  type AssignedPartner,
+  type AssignedShipment,
   type OperationalRequest,
   type PersistedState,
   type Plot,
@@ -350,6 +352,80 @@ function HomeScreen({ state, t }: { state: PersistedState; t: Translation }) {
   );
 }
 
+type AssignedSelection = { shipment: AssignedShipment; partner: AssignedPartner };
+
+function IosHomeScreen({ state, t, online, error, onRetry, onUse }: {
+  state: PersistedState;
+  t: Translation;
+  online: boolean;
+  error: string | null;
+  onRetry: () => void;
+  onUse: (selection: AssignedSelection) => void;
+}) {
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const [details, setDetails] = useState<AssignedSelection | null>(null);
+  const shipments = (state.assignedShipments ?? []).map((shipment) => ({
+    ...shipment,
+    partners: shipment.partners.filter((partner) =>
+      !(state.completedAssignments ?? []).some((item) =>
+        item.shipmentId === shipment.id && item.supplierId === partner.id)),
+  }));
+  const count = shipments.reduce((total, shipment) => total + shipment.partners.length, 0);
+  return (
+    <>
+      <View style={styles.hero}>
+        <Text style={styles.heroTitle}>{t.home.title}</Text>
+        <Text style={styles.heroBody}>{t.home.intro}</Text>
+        <View style={styles.metrics}>
+          {[[t.home.shipments, shipments.length], [t.home.partners, count]].map(([label, value]) => (
+            <View key={String(label)} style={styles.metric}>
+              <Text style={styles.metricValue}>{value}</Text>
+              <Text style={styles.metricLabel}>{label}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      {!online && state.assignedShipments ? <Text style={styles.caption}>{t.home.assignmentOffline}</Text> : null}
+      {!online && !state.assignedShipments ? <Text style={styles.caption}>{t.sync.offline}</Text> : null}
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {error && online ? <Button label={t.common.retry} icon="refresh" onPress={onRetry} secondary /> : null}
+      {online && !state.assignedShipments && !error ? <ActivityIndicator /> : null}
+      {state.assignedShipments && shipments.length === 0 ? <Text style={styles.empty}>{t.home.emptyAssigned}</Text> : null}
+      {shipments.map((shipment) => (
+        <CollapsibleListSection key={shipment.id} title={shipment.reference} count={shipment.partners.length}
+          collapsed={!expanded.includes(shipment.id)}
+          onToggle={() => setExpanded((current) => current.includes(shipment.id)
+            ? current.filter((id) => id !== shipment.id) : [...current, shipment.id])}>
+          {shipment.partners.map((partner) => (
+            <Pressable key={partner.id} accessibilityRole="button"
+              onPress={() => setDetails({ shipment, partner })} style={styles.documentChoice}>
+              <Text style={styles.cardTitle}>{partner.name}</Text>
+              <Text style={styles.caption}>{partner.region}</Text>
+            </Pressable>
+          ))}
+        </CollapsibleListSection>
+      ))}
+      <Modal visible={details !== null} transparent animationType="fade" onRequestClose={() => setDetails(null)}>
+        <View style={styles.modal}>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{t.home.partnerDetails}</Text>
+            <Text>{t.common.name}: {details?.partner.name}</Text>
+            <Text>{t.common.region}: {details?.partner.region || "—"}</Text>
+            <Text>{t.home.shipments}: {details?.shipment.reference}</Text>
+            <Text>{t.plots.supplierId}: {details?.partner.id}</Text>
+            <Button label={t.home.usePartner} icon="checkmark" onPress={() => {
+              if (!details) return;
+              onUse(details);
+              setDetails(null);
+            }} />
+            <Button label={t.close} icon="close" onPress={() => setDetails(null)} secondary />
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
 function SuppliersScreen({
   state,
   update,
@@ -433,6 +509,8 @@ function SuppliersScreen({
           updatedAt: now,
           syncStatus: "pending",
         };
+    const operationId = createUuid();
+    const idempotencyKey = createUuid();
     update((current) => {
       const known = current.suppliers.some((item) => item.id === supplier.id);
       return {
@@ -445,8 +523,8 @@ function SuppliersScreen({
             (item) => item.entityType !== "supplier" || item.entityId !== supplier.id,
           ),
           {
-            id: createUuid(),
-            idempotencyKey: createUuid(),
+            id: operationId,
+            idempotencyKey,
             entityType: "supplier",
             entityId: supplier.id,
             action: "upsert",
@@ -576,6 +654,7 @@ function PlotsScreen({
   selectedShipmentId,
   onSelectShipment,
   offlineMapUri,
+  assignedSelection,
 }: {
   state: PersistedState;
   update: (recipe: (current: PersistedState) => PersistedState) => void;
@@ -588,6 +667,7 @@ function PlotsScreen({
   selectedShipmentId: string | null;
   onSelectShipment: (shipmentId: string | null) => void;
   offlineMapUri: string | null;
+  assignedSelection: AssignedSelection | null;
 }) {
   const [producer, setProducer] = useState("");
   const [farm, setFarm] = useState("");
@@ -608,10 +688,14 @@ function PlotsScreen({
   const [fix, setFix] = useState<{ check: PositionGeofenceCheck; accuracyM: number | null } | null>(null);
   const uploadedDocuments = state.documents.filter((document) => document.status === "uploaded");
   const selectedShipment = shipments.find((shipment) => shipment.id === selectedShipmentId) ?? null;
+  const iosSelection = Platform.OS === "ios" ? assignedSelection : null;
+  const visiblePlots = Platform.OS === "ios"
+    ? state.plots.filter((plot) => plot.syncStatus !== "synced" || !(state.syncedLocalPlotIds ?? []).includes(plot.id))
+    : state.plots;
 
   useEffect(() => {
-    setSupplierId(selectedShipment?.supplierId ?? selectedSupplierId ?? "");
-  }, [selectedShipmentId, selectedShipment?.supplierId, selectedSupplierId]);
+    setSupplierId(iosSelection?.partner.id ?? selectedShipment?.supplierId ?? selectedSupplierId ?? "");
+  }, [selectedShipmentId, selectedShipment?.supplierId, selectedSupplierId, iosSelection?.partner.id]);
 
   useEffect(() => () => {
     watchRef.current?.remove();
@@ -619,7 +703,7 @@ function PlotsScreen({
   }, []);
 
   useEffect(() => {
-    if (!online || shipments.length > 0) return;
+    if (!online || shipments.length > 0 || iosSelection) return;
     let active = true;
     void getRemoteShipments()
       .then((loaded) => {
@@ -631,7 +715,7 @@ function PlotsScreen({
     return () => {
       active = false;
     };
-  }, [online, shipments.length, onShipmentsLoaded, t.common.failed]);
+  }, [online, shipments.length, onShipmentsLoaded, t.common.failed, iosSelection]);
 
   function replaceTrackPoints(next: GpsTrackPoint[]) {
     trackPointsRef.current = next;
@@ -866,8 +950,9 @@ function PlotsScreen({
     );
     const plot: Plot = {
       id: createUuid(),
-      supplierId: (selectedShipment ? selectedShipment.supplierId : supplierId.trim()) || undefined,
-      ...(selectedShipment ? { shipmentId: selectedShipment.id } : {}),
+      supplierId: (iosSelection?.partner.id ?? (selectedShipment ? selectedShipment.supplierId : supplierId.trim())) || undefined,
+      ...(iosSelection ? { shipmentId: iosSelection.shipment.id, completeAssignedPartner: true }
+        : selectedShipment ? { shipmentId: selectedShipment.id } : {}),
       documentId: documentId || undefined,
       producer: producer.trim(),
       farmName: farm.trim(),
@@ -883,14 +968,16 @@ function PlotsScreen({
       updatedAt: now,
       syncStatus: "pending",
     };
+    const operationId = createUuid();
+    const idempotencyKey = createUuid();
     update((current) => ({
       ...current,
       plots: [plot, ...current.plots],
       outbox: [
         ...current.outbox,
         {
-          id: createUuid(),
-          idempotencyKey: createUuid(),
+          id: operationId,
+          idempotencyKey,
           entityType: "plot",
           entityId: plot.id,
           action: "upsert",
@@ -934,7 +1021,13 @@ function PlotsScreen({
           setFieldErrors((current) => ({ ...current, area: undefined }));
         }} keyboardType="decimal-pad" invalid={Boolean(fieldErrors.area)} />
         {fieldErrors.area ? <Text style={styles.errorText}>{fieldErrors.area}</Text> : null}
-        {shipments.length > 0 ? <>
+        {iosSelection ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{iosSelection.partner.name}</Text>
+            <Text style={styles.caption}>{iosSelection.partner.region} · {iosSelection.shipment.reference}</Text>
+          </View>
+        ) : null}
+        {!iosSelection && shipments.length > 0 ? <>
         <Text style={styles.fieldLabel}>{t.plots.selectedShipment}</Text>
         <Pressable
           accessibilityRole="button"
@@ -962,7 +1055,7 @@ function PlotsScreen({
           </Pressable>
         ))}
         </> : null}
-        {selectedShipment ? (
+        {!iosSelection && selectedShipment ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{t.plots.shipment}</Text>
             <Text style={styles.caption}>{selectedShipment.originCountry}{selectedShipment.originRegion ? ` / ${selectedShipment.originRegion}` : ""} → {selectedShipment.destination || "—"}</Text>
@@ -970,14 +1063,14 @@ function PlotsScreen({
             <Text style={styles.caption}>{t.suppliers.shipmentStatus}: {t.suppliers[`status_${selectedShipment.status}`]}</Text>
           </View>
         ) : null}
-        {selectedShipment ? (
+        {!iosSelection && selectedShipment ? (
           <View>
             <Text style={styles.label}>{t.plots.supplierId}</Text>
             <Text style={styles.caption}>{selectedShipment.supplierName ?? t.suppliers.noSupplier}</Text>
           </View>
-        ) : (
+        ) : !iosSelection ? (
           <Field label={t.plots.supplierId} value={supplierId} onChangeText={setSupplierId} />
-        )}
+        ) : null}
         <Text style={styles.caption}>{t.plots.trackCount}: {trackPoints.length} / {MAX_GPS_TRACK_POINTS}</Text>
         <Button
           label={locating ? "GPS ..." : t.plots.capturePoint}
@@ -1055,8 +1148,8 @@ function PlotsScreen({
         {(!isAstertrace || geoJsonImported) ? <Button label={t.plots.applyGeoJson} icon="checkmark-circle" onPress={() => applyPolygonText()} secondary /> : null}
         <Button label={t.plots.saveDraft} icon="save" onPress={savePlot} />
       </View>
-      {state.plots.length === 0 ? <Text style={styles.empty}>{t.plots.empty}</Text> : null}
-      {state.plots.map((plot) => (
+      {visiblePlots.length === 0 ? <Text style={styles.empty}>{t.plots.empty}</Text> : null}
+      {visiblePlots.map((plot) => (
         <View key={plot.id} style={styles.card}>
           <View style={styles.rowBetween}>
             <View style={styles.flex}>
@@ -2023,6 +2116,7 @@ export function AppView({ controller }: { controller: AppController }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
   const [selectedShipmentId, setSelectedShipmentId] = useState<string | null>(null);
+  const [assignedSelection, setAssignedSelection] = useState<AssignedSelection | null>(null);
   const [remoteShipments, setRemoteShipments] = useState<Shipment[]>([]);
   const [offlineMapUri, setOfflineMapUri] = useState<string | null>(null);
   const {
@@ -2036,6 +2130,8 @@ export function AppView({ controller }: { controller: AppController }) {
     syncError,
     storageError,
     geofenceError,
+    assignmentError,
+    refreshAssignments,
     syncNow,
     resolveConflict,
     t,
@@ -2051,8 +2147,17 @@ export function AppView({ controller }: { controller: AppController }) {
     setUserMenuOpen(false);
     setSelectedSupplierId(null);
     setSelectedShipmentId(null);
+    setAssignedSelection(null);
     setRemoteShipments([]);
-  }, [organizationId]);
+  }, [organizationId, auth.session?.user.id]);
+
+  useEffect(() => {
+    if (!assignedSelection || !(state?.completedAssignments ?? []).some((item) =>
+      item.shipmentId === assignedSelection.shipment.id && item.supplierId === assignedSelection.partner.id)) return;
+    setAssignedSelection(null);
+    setSelectedSupplierId(null);
+    setSelectedShipmentId(null);
+  }, [assignedSelection, state?.completedAssignments]);
 
   const screen = useMemo(() => {
     if (!state) return null;
@@ -2066,9 +2171,15 @@ export function AppView({ controller }: { controller: AppController }) {
           shipments={remoteShipments}
           onShipmentsLoaded={setRemoteShipments}
           selectedSupplierId={selectedSupplierId}
-          onSelectSupplier={setSelectedSupplierId}
+          onSelectSupplier={(supplierId) => {
+            setAssignedSelection(null);
+            setSelectedSupplierId(supplierId);
+          }}
           selectedShipmentId={selectedShipmentId}
-          onSelectShipment={setSelectedShipmentId}
+          onSelectShipment={(shipmentId) => {
+            setAssignedSelection(null);
+            setSelectedShipmentId(shipmentId);
+          }}
         />
       );
     }
@@ -2086,6 +2197,7 @@ export function AppView({ controller }: { controller: AppController }) {
           selectedShipmentId={selectedShipmentId}
           onSelectShipment={setSelectedShipmentId}
           offlineMapUri={offlineMapUri}
+          assignedSelection={assignedSelection}
         />
       );
     }
@@ -2093,8 +2205,17 @@ export function AppView({ controller }: { controller: AppController }) {
       return <OperationsScreen state={state} update={update} t={t} online={online && configured} authScope={{ userId: auth.session?.user.id ?? "", organizationId: auth.session?.selectedOrganizationId ?? "" }} />;
     }
     if (activeTab === "help") return <Section title={t.help.title} description={t.help.body} />;
+    if (Platform.OS === "ios") {
+      return <IosHomeScreen state={state} t={t} online={online && configured}
+        error={assignmentError} onRetry={refreshAssignments} onUse={(selection) => {
+          setAssignedSelection(selection);
+          setSelectedSupplierId(selection.partner.id);
+          setSelectedShipmentId(selection.shipment.id);
+          setActiveTab("plots");
+        }} />;
+    }
     return <HomeScreen state={state} t={t} />;
-  }, [activeTab, state, t, update, auth.session?.user.id, auth.session?.selectedOrganizationId, online, configured, selectedSupplierId, selectedShipmentId, remoteShipments, offlineMapUri]);
+  }, [activeTab, state, t, update, auth.session?.user.id, auth.session?.selectedOrganizationId, online, configured, selectedSupplierId, selectedShipmentId, remoteShipments, offlineMapUri, assignedSelection, assignmentError, refreshAssignments, setActiveTab]);
 
   if (auth.activation) {
     return <ActivationScreen key={auth.activation.token ?? "activation-result"} controller={controller} />;

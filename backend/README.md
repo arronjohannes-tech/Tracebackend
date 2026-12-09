@@ -400,3 +400,10 @@ npm run build
 ```
 
 Database integration can be smoke-tested after migration with `GET /health`.
+
+# Assigned shipments for mobile clients
+
+`GET /api/v1/shipments/assigned` returns shipments with an active, notified
+charge assigned to the signed-in user or one of their user groups. Each result
+includes type-P partners from the shipment partner list and producer allocations,
+deduplicated per shipment. The endpoint is scoped to the selected organization.

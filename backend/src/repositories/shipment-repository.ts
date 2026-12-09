@@ -352,6 +352,46 @@ export async function listShipments(client: PoolClient, organizationId: string) 
     return rows.map(shipmentJson);
 }
 
+export async function listAssignedShipments(client: PoolClient, organizationId: string, userId: string) {
+    return queryMany(client, `
+      SELECT s.id, s.reference, s.product, s.origin_country AS "originCountry",
+             s.origin_region AS "originRegion", s.destination, s.status,
+             COALESCE(partners.items, '[]'::jsonb) AS partners
+        FROM shipments s
+        LEFT JOIN LATERAL (
+          SELECT jsonb_agg(jsonb_build_object(
+            'id', su.id, 'name', su.name, 'region', su.region, 'type', su.supplier_type
+          ) ORDER BY su.name, su.id) AS items
+          FROM suppliers su
+          WHERE su.organization_id = s.organization_id AND su.supplier_type = 'P'
+            AND NOT EXISTS (
+              SELECT 1 FROM assigned_partner_completions done
+               WHERE done.organization_id = s.organization_id AND done.user_id = $2::uuid
+                 AND done.shipment_id = s.id AND done.supplier_id = su.id
+            )
+            AND (
+              EXISTS (SELECT 1 FROM shipment_suppliers ss
+                       WHERE ss.organization_id = s.organization_id AND ss.shipment_id = s.id
+                         AND ss.supplier_id = su.id)
+              OR EXISTS (SELECT 1 FROM shipment_producer_allocations pa
+                          WHERE pa.organization_id = s.organization_id AND pa.shipment_id = s.id
+                            AND pa.producer_id = su.id)
+              OR s.customer_id = su.id
+            )
+        ) partners ON true
+       WHERE s.organization_id = $1 AND EXISTS (
+         SELECT 1 FROM charges c
+          WHERE c.organization_id = s.organization_id AND c.shipment_id = s.id
+            AND c.status = 'assigned' AND c.assignment_notified_at IS NOT NULL
+            AND (c.agent_user_id = $2::uuid OR EXISTS (
+              SELECT 1 FROM user_group_members gm
+               WHERE gm.organization_id = c.organization_id
+                 AND gm.group_id = c.agent_group_id AND gm.member_key = $2::text
+            ))
+       )
+       ORDER BY s.created_at DESC, s.id`, [organizationId, userId]);
+}
+
 export async function getShipment(client: PoolClient, organizationId: string, id: string) {
     const row = await queryOne<ShipmentRow>(client,
         `SELECT ${selectColumns} ${fromClause} WHERE s.organization_id = $1 AND s.id = $2`,
@@ -399,7 +439,11 @@ export async function updateShipment(
           WHERE organization_id = $1 AND shipment_id = $2
             AND (supplier_id IS NULL OR NOT (supplier_id = ANY($3::uuid[])))
           LIMIT 1`,
-        [organizationId, id, normalized.supplierIds]);
+        [organizationId, id, [...new Set([
+            ...normalized.supplierIds,
+            ...normalized.producerAllocations.map((allocation) => allocation.producerId),
+            ...(normalized.customerId ? [normalized.customerId] : []),
+        ])]]);
     if (incompatiblePlot) {
         throw conflict("SHIPMENT_SUPPLIER_MISMATCH", "A shipment must retain the suppliers linked to its plots.");
     }

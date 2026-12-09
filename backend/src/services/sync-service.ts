@@ -63,6 +63,13 @@ export function createSyncService(pool: Pool) {
      const outcome = operation.entityType === "supplier"
       ? await repository.applySupplier(client, organizationId, operation)
       : await repository.applyPlot(client, organizationId, operation, polygons.get(operation.id)!, evaluations.get(operation.id)!);
+     if (operation.entityType === "plot" && !outcome.conflict && operation.payload.completeAssignedPartner) {
+      if (!operation.payload.shipmentId || !operation.payload.supplierId) {
+       throw conflict("ASSIGNMENT_INVALID", "Shipment and partner are required.");
+      }
+      await repository.completeAssignedPartner(client, organizationId, auth.userId,
+       operation.payload.shipmentId, operation.payload.supplierId, operation.entityId);
+     }
      response = outcome.conflict ? {accepted: false, remote: outcome.conflict} : {accepted: true, resource: outcome.payload};
      await repository.saveOperation(client, organizationId, operation, operationHash(operation), response);
     }

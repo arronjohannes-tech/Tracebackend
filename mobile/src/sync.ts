@@ -17,6 +17,37 @@ export type SyncResult = {
   error?: ApiError | Error;
 };
 
+export function replaySyncUpdates(
+  input: PersistedState,
+  synced: PersistedState,
+  updates: Array<(current: PersistedState) => PersistedState>,
+): PersistedState {
+  const updated = updates.reduce((current, recipe) => recipe(current), synced);
+  const accepted = input.outbox.filter((operation) =>
+    !synced.outbox.some((item) => item.id === operation.id) &&
+    !synced.conflicts.some((item) => item.id === operation.id));
+  const revisions = new Map<string, number>();
+  for (const operation of accepted) {
+    const items = operation.entityType === "supplier" ? synced.suppliers : synced.plots;
+    const revision = items.find((item) => item.id === operation.entityId)?.revision;
+    if (revision !== undefined) revisions.set(`${operation.entityType}:${operation.entityId}`, revision);
+  }
+  const rebase = <T extends Supplier | Plot>(item: T, entityType: "supplier" | "plot"): T => {
+    const revision = revisions.get(`${entityType}:${item.id}`);
+    return item.syncStatus === "pending" && revision !== undefined ? { ...item, revision } : item;
+  };
+  return {
+    ...updated,
+    suppliers: updated.suppliers.map((item) => rebase(item, "supplier")),
+    plots: updated.plots.map((item) => rebase(item, "plot")),
+    outbox: updated.outbox.map((operation) => {
+      const revision = revisions.get(`${operation.entityType}:${operation.entityId}`);
+      if (revision === undefined || input.outbox.some((item) => item.id === operation.id)) return operation;
+      return { ...operation, baseVersion: revision, payload: { ...operation.payload, revision } };
+    }),
+  };
+}
+
 const retryDelay = (attempts: number) => Math.min(60_000, 1_000 * 2 ** attempts);
 
 function mergeRemote(
@@ -95,8 +126,23 @@ function applyPushResult(
   const conflictIds = new Set(conflicts.map((item) => item.operationId));
   const acceptedEntities = attempted.filter((item) => accepted.has(item.id));
   const applied = new Map((pushed.applied ?? []).map(item => [item.resource.id, item.resource]));
+  const completedAssignments = [...(state.completedAssignments ?? [])];
+  for (const operation of acceptedEntities) {
+    if (operation.entityType !== "plot" || !("producer" in operation.payload)) continue;
+    const plot = operation.payload;
+    if (!plot.completeAssignedPartner || !plot.shipmentId || !plot.supplierId) continue;
+    if (!completedAssignments.some((item) =>
+      item.shipmentId === plot.shipmentId && item.supplierId === plot.supplierId)) {
+      completedAssignments.push({ shipmentId: plot.shipmentId, supplierId: plot.supplierId });
+    }
+  }
   return {
     ...state,
+    completedAssignments,
+    syncedLocalPlotIds: [...new Set([
+      ...(state.syncedLocalPlotIds ?? []),
+      ...acceptedEntities.filter((item) => item.entityType === "plot").map((item) => item.entityId),
+    ])],
     suppliers: state.suppliers.map((supplier) =>
       acceptedEntities.some(
         (item) => item.entityType === "supplier" && item.entityId === supplier.id,

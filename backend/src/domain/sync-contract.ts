@@ -12,6 +12,7 @@ const plotPayload = z.object({
   id: z.string().uuid(),
   supplierId: z.string().uuid().optional(),
   shipmentId: z.string().uuid().optional(),
+  completeAssignedPartner: z.boolean().optional(),
   documentId: z.string().uuid().optional(),
   producer: z.string().trim().min(1).max(200),
   farmName: z.string().trim().min(1).max(200),
@@ -28,7 +29,10 @@ const plotPayload = z.object({
   })).max(10000).optional(),
   capturedAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
-}).passthrough();
+}).passthrough().refine(
+  (value) => !value.completeAssignedPartner || Boolean(value.shipmentId && value.supplierId),
+  "Completing an assigned partner requires a shipment and supplier.",
+);
 const operationBase = z.object({
   id: z.string().uuid(),
   idempotencyKey: z.string().min(8).max(200),

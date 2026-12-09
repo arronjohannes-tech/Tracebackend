@@ -21,6 +21,15 @@ Expo/React-Native-App für Android und iOS mit vollständiger Oberfläche in Deu
 - Satellitenanalyse, Evidence-Pack-Anforderung mit Download/Teilen sowie DDS-Entwurf, Validierung, Einreichung und Status
 - auf-/zuklappbare Listen im Vorgänge-Bereich inklusive Aktionen **Anzeigen** (lokales Dokument öffnen) und **Entfernen** (Eintrag aus Liste löschen)
 - sichtbarer Online-/Offline-, Konfigurations- und Synchronisierungsstatus mit manueller Wiederholung
+- iOS-Übersicht mit zugewiesenen Sendungen und Typ-P-Partnern aus benachrichtigten aktiven Chargen (direkte oder Gruppenzuweisung). Die Partnerzahl zählt Vorkommen pro Sendung; zuletzt geladene Zuordnungen sind offline verfügbar.
+
+Unter iOS öffnet die Partnerauswahl das Plotformular mit vorausgefülltem Partner
+und zugehöriger Sendung. Nach erfolgreicher Annahme eines zugehörigen Plots werden
+der Partner für diese Sendung und der lokal erfasste Plot ausgeblendet, nicht gelöscht.
+Konflikte und fehlgeschlagene Synchronisierungen bleiben sichtbar. Die Fertigstellung
+gilt pro Benutzer und Sendung und wird serverseitig gespeichert. Für die Funktion
+müssen die Backend-Änderungen und Migrationen bis einschließlich 030 bereitgestellt
+sein; die bestehende organisationsweite Sendungs-API bleibt davon unberührt.
 
 `NOT_CONFIGURED` und eine fehlende API-URL werden immer als blockierende Fehler angezeigt und nie als Erfolg behandelt.
 
@@ -94,6 +103,7 @@ Verwendete Endpunkte:
 - `POST /api/v1/sync/push`
 - `GET /api/v1/sync/pull?cursor=...`
 - `GET /api/v1/shipments`
+- `GET /api/v1/shipments/assigned` (iOS)
 - `POST /api/v1/documents/uploads`
 - `GET /api/v1/plots/:plotId/documents`
 - `POST /api/v1/documents/uploads/:id/complete`

@@ -1,6 +1,7 @@
 import type {
   AuthSession,
   AuthUser,
+  AssignedShipment,
   DocumentRecord,
   OperationalRequest,
   Organization,
@@ -339,6 +340,10 @@ export async function getRemoteSuppliers(): Promise<Supplier[]> {
 
 export function getRemoteShipments(): Promise<Shipment[]> {
   return request("/api/v1/shipments");
+}
+
+export function getAssignedShipments(scope: AuthRequestScope): Promise<AssignedShipment[]> {
+  return request("/api/v1/shipments/assigned", undefined, true, true, scope);
 }
 
 export function getOrganizationGeofences(): Promise<OrganizationGeofence[]> {

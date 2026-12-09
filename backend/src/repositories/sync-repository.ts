@@ -132,6 +132,37 @@ export async function applySupplier(
   return { payload };
 }
 
+export async function completeAssignedPartner(
+  client: PoolClient,
+  organizationId: string,
+  userId: string,
+  shipmentId: string,
+  supplierId: string,
+  plotId: string,
+) {
+  const allowed = await queryOne<{ allowed: boolean }>(client, `
+    SELECT EXISTS (
+      SELECT 1 FROM charges c
+      JOIN suppliers su ON su.organization_id = c.organization_id AND su.id = $4::uuid
+      WHERE c.organization_id = $1 AND c.shipment_id = $3::uuid
+        AND su.supplier_type = 'P' AND c.status = 'assigned'
+        AND c.assignment_notified_at IS NOT NULL
+        AND (c.agent_user_id = $2::uuid OR EXISTS (
+          SELECT 1 FROM user_group_members gm
+           WHERE gm.organization_id = c.organization_id AND gm.group_id = c.agent_group_id
+             AND gm.member_key = $2::text
+        ))
+    ) AS allowed`, [organizationId, userId, shipmentId, supplierId]);
+  if (!allowed?.allowed) {
+    throw conflict("ASSIGNMENT_NOT_AVAILABLE", "The shipment is no longer assigned to this user.");
+  }
+  await client.query(`
+    INSERT INTO assigned_partner_completions(organization_id, user_id, shipment_id, supplier_id, plot_id)
+    VALUES ($1, $2, $3, $4, $5)
+    ON CONFLICT (organization_id, user_id, shipment_id, supplier_id) DO NOTHING`,
+    [organizationId, userId, shipmentId, supplierId, plotId]);
+}
+
 export async function applyPlot(
   client: PoolClient,
   organizationId: string,
@@ -148,13 +179,18 @@ export async function applyPlot(
   ) {
     return { conflict: plotJson(existing) };
   }
+
   if (!existing && operation.baseVersion !== 0) throw conflict("ENTITY_VERSION_MISSING", "The referenced base version does not exist.");
   if (operation.payload.shipmentId) {
     const shipment = await queryOne<{ supplier_matches: boolean }>(client,
-      `SELECT (s.supplier_id IS NOT DISTINCT FROM $3::uuid OR EXISTS (
+      `SELECT (s.supplier_id IS NOT DISTINCT FROM $3::uuid OR s.customer_id = $3::uuid OR EXISTS (
          SELECT 1 FROM shipment_suppliers ss
           WHERE ss.organization_id = s.organization_id AND ss.shipment_id = s.id
             AND ss.supplier_id = $3::uuid
+       ) OR EXISTS (
+         SELECT 1 FROM shipment_producer_allocations pa
+          WHERE pa.organization_id = s.organization_id AND pa.shipment_id = s.id
+            AND pa.producer_id = $3::uuid
        )) AS supplier_matches
        FROM shipments s WHERE s.organization_id = $1 AND s.id = $2 FOR KEY SHARE OF s`,
       [organizationId, operation.payload.shipmentId, operation.payload.supplierId ?? null]);

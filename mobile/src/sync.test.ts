@@ -9,7 +9,7 @@ import {
   type Plot,
   type Supplier,
 } from "./domain";
-import { synchronize } from "./sync";
+import { replaySyncUpdates, synchronize } from "./sync";
 
 const expectedScope = { userId: "user-1", organizationId: "org-1" };
 
@@ -237,4 +237,76 @@ test("invalid geofence review details leave the batch and plots unchanged", asyn
   assert.deepEqual(result.state.outbox, [operation]);
   assert.equal(result.state.plots[0].geofenceStatus, "outside");
   assert.equal(result.state.cursor, "cursor-1");
+});
+
+test("assigned partners and local plots are hidden only after their plot is accepted", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalApiUrl = process.env.EXPO_PUBLIC_API_URL;
+  process.env.EXPO_PUBLIC_API_URL = "https://mobile.test";
+  configureTestSession();
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    configureApiSession(null, () => undefined);
+    if (originalApiUrl === undefined) delete process.env.EXPO_PUBLIC_API_URL;
+    else process.env.EXPO_PUBLIC_API_URL = originalApiUrl;
+  });
+  const now = new Date().toISOString();
+  const plot: Plot = {
+    id: "plot-1", supplierId: "partner-1", shipmentId: "shipment-1", completeAssignedPartner: true,
+    producer: "Producer", farmName: "Farm", areaHa: "1",
+    polygon: closePolygon([[7, 50], [8, 50], [8, 51]]),
+    geofenceStatus: "pending", localGeofenceResult: "pending",
+    capturedAt: now, updatedAt: now, syncStatus: "pending",
+  };
+  const operation: OutboxOperation = {
+    id: "operation-1", idempotencyKey: "plot-key-1", entityType: "plot",
+    entityId: plot.id, action: "upsert", payload: plot, createdAt: now, attempts: 0,
+  };
+  const initial: PersistedState = {
+    version: 3, deviceId: "device-1", cursor: null, suppliers: [], plots: [plot],
+    documents: [], operations: [], outbox: [operation], conflicts: [], geofences: [], lastSyncAt: null,
+  };
+  let mode: "failed" | "conflict" | "accepted" = "failed";
+  globalThis.fetch = async (input) => {
+    if (String(input).endsWith("/api/v1/sync/push")) {
+      if (mode === "failed") return Response.json({ error: { code: "ERROR", message: "Failed" } }, { status: 500 });
+      if (mode === "conflict") return Response.json({ data: {
+        accepted: [], conflicts: [{ operationId: operation.id, entityType: "plot", entityId: plot.id, remote: plot }],
+      } });
+      return Response.json({ data: { accepted: [operation.id] } });
+    }
+    return Response.json({ data: { cursor: "cursor-1", changes: [] } });
+  };
+
+  const failed = await synchronize(initial, true, expectedScope);
+  assert.ok(failed.error);
+  assert.deepEqual(failed.state.completedAssignments ?? [], []);
+  assert.deepEqual(failed.state.syncedLocalPlotIds ?? [], []);
+  mode = "conflict";
+  const conflict = await synchronize(initial, true, expectedScope);
+  assert.equal(conflict.state.conflicts.length, 1);
+  assert.deepEqual(conflict.state.completedAssignments ?? [], []);
+  mode = "accepted";
+  const accepted = await synchronize(initial, true, expectedScope);
+  assert.deepEqual(accepted.state.completedAssignments, [{ shipmentId: "shipment-1", supplierId: "partner-1" }]);
+  assert.deepEqual(accepted.state.syncedLocalPlotIds, ["plot-1"]);
+  assert.equal(accepted.state.plots[0].syncStatus, "synced");
+  assert.equal(accepted.state.plots.length, 1);
+
+  const editedPlot: Plot = { ...plot, farmName: "Edited while syncing" };
+  const nextOperation: OutboxOperation = { ...operation, id: "operation-2", idempotencyKey: "plot-key-2", payload: editedPlot };
+  const update = (current: PersistedState): PersistedState => ({
+    ...current, plots: [editedPlot], outbox: [...current.outbox, nextOperation],
+  });
+  const syncedWithRevision = {
+    ...accepted.state, plots: accepted.state.plots.map((item) => ({ ...item, revision: 1 })),
+  };
+  const replayed = replaySyncUpdates(initial, syncedWithRevision, [update]);
+  assert.equal(replayed.plots[0].farmName, "Edited while syncing");
+  assert.equal(replayed.plots[0].revision, 1);
+  assert.equal(replayed.outbox[0].baseVersion, 1);
+  assert.equal(replayed.outbox[0].id, "operation-2");
+  assert.deepEqual(replayed.completedAssignments, accepted.state.completedAssignments);
+  const replayedFailure = replaySyncUpdates(initial, failed.state, [update]);
+  assert.equal(replayedFailure.outbox.find((item) => item.id === "operation-2")?.baseVersion, undefined);
 });
