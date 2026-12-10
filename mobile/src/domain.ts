@@ -5,6 +5,9 @@ export type GeoJsonPolygon = {
   coordinates: Position[][];
 };
 
+export type GeoJsonPoint = { type: "Point"; coordinates: Position };
+export type PlotGeometry = GeoJsonPolygon | GeoJsonPoint;
+
 export type Organization = {
   id: string;
   name: string;
@@ -57,7 +60,7 @@ export type Plot = {
   farmName: string;
   region?: string;
   areaHa: string;
-  polygon: GeoJsonPolygon;
+  polygon: PlotGeometry;
   trackPoints?: GpsTrackPoint[];
   geofenceStatus: GeofenceStatus;
   localGeofenceResult: "pending" | "inside" | "outside";
@@ -90,6 +93,8 @@ export type AssignedPartner = {
   name: string;
   region: string;
   type: "P";
+  farmName?: string | null;
+  areaHa?: string;
 };
 
 export type AssignedShipment = {
@@ -381,9 +386,13 @@ export function pointInPolygon(point: Position, polygon: GeoJsonPolygon): boolea
 }
 
 export function evaluatePlotGeofence(
-  plot: GeoJsonPolygon,
+  plot: PlotGeometry,
   geofences: OrganizationGeofence[],
 ): "pending" | "inside" | "outside" {
+  if (plot.type === "Point") {
+    const check = checkPositionAgainstGeofences(plot.coordinates, geofences);
+    return check.status;
+  }
   validatePolygon(plot);
   if (geofences.length === 0) return "pending";
   const vertices = plot.coordinates[0].slice(0, -1);
@@ -399,6 +408,46 @@ export type PositionGeofenceCheck =
   | { status: "outside"; distanceM: number | null };
 
 const EARTH_RADIUS_M = 6_371_008.8;
+
+export function polygonAreaHa(polygon: GeoJsonPolygon): number {
+  validatePolygon(polygon);
+  const radians = Math.PI / 180;
+  const ringArea = (ring: Position[]) => {
+    let sum = 0;
+    for (let index = 0; index < ring.length - 1; index += 1) {
+      const start = ring[index];
+      const end = ring[index + 1];
+      let longitudeDelta = (end[0] - start[0]) * radians;
+      if (longitudeDelta > Math.PI) longitudeDelta -= 2 * Math.PI;
+      if (longitudeDelta < -Math.PI) longitudeDelta += 2 * Math.PI;
+      sum += longitudeDelta * (Math.sin(start[1] * radians) + Math.sin(end[1] * radians));
+    }
+    return Math.abs(sum) * EARTH_RADIUS_M ** 2 / 2;
+  };
+  return Math.max(0, ringArea(polygon.coordinates[0]) -
+    polygon.coordinates.slice(1).reduce((sum, ring) => sum + ringArea(ring), 0)) / 10_000;
+}
+
+export function captureGeometry(
+  polygon: GeoJsonPolygon | null,
+  points: GpsTrackPoint[],
+  areaHa: number,
+  allowPoint: boolean,
+): PlotGeometry {
+  if (polygon) {
+    validatePolygon(polygon);
+    return polygon;
+  }
+  if (points.length >= 3) return closePolygon(points.map((point) => point.position));
+  if (allowPoint && Number.isFinite(areaHa) && areaHa > 0 && areaHa <= 4 && points.length === 1) {
+    const position = points[0].position;
+    if (Number.isFinite(position[0]) && Number.isFinite(position[1]) &&
+        Math.abs(position[0]) <= 180 && Math.abs(position[1]) <= 90) {
+      return { type: "Point", coordinates: position };
+    }
+  }
+  throw new Error("A polygon is required above 4 ha; otherwise capture one GPS point or a polygon.");
+}
 
 // Distance in metres between a point and a segment, using a local equirectangular projection
 // that is accurate enough for the short distances relevant to a field check.

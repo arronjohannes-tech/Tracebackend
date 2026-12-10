@@ -84,17 +84,26 @@ try {
  await assert.rejects(applyPlot(syncClient,foreignOrg,operation,polygon,geofence),
   error=>error.code==="SHIPMENT_NOT_AVAILABLE");
  await a.query(`ALTER TABLE suppliers ADD COLUMN name text, ADD COLUMN region text, ADD COLUMN supplier_type text;
- CREATE TABLE charges(organization_id uuid, shipment_id uuid, status text, assignment_notified_at timestamptz, agent_user_id uuid, agent_group_id text);
+ CREATE TABLE charges(organization_id uuid, shipment_id uuid, status text, assignment_notified_at timestamptz, agent_user_id uuid, agent_group_id text,
+   producer_id uuid, farm_name text);
  CREATE TABLE user_group_members(organization_id uuid,group_id text,member_key text);
  CREATE TABLE assigned_partner_completions(organization_id uuid,user_id uuid,shipment_id uuid,supplier_id uuid,plot_id uuid,
    UNIQUE(organization_id,user_id,shipment_id,supplier_id));`);
  await a.query("UPDATE suppliers SET name='Supplier',region='Oromia',supplier_type='P' WHERE id=$1",[shipmentSupplier]);
  await a.query("INSERT INTO suppliers(id,organization_id,name,region,supplier_type) VALUES($1,$2,'Producer','Sidama','P')",[allocatedProducer,invitedOrg]);
  await a.query("INSERT INTO shipment_suppliers VALUES($1,$2,$3)",[invitedOrg,shipment.id,shipmentSupplier]);
- await a.query("INSERT INTO charges VALUES($1,$2,'assigned',now(),$3,NULL)",[invitedOrg,shipment.id,inviter]);
+ await a.query("INSERT INTO charges(organization_id,shipment_id,status,assignment_notified_at,agent_user_id,agent_group_id) VALUES($1,$2,'assigned',now(),$3,NULL)",[invitedOrg,shipment.id,inviter]);
+ await a.query("UPDATE charges SET producer_id=$1,farm_name='Partner Farm'",[allocatedProducer]);
  const assigned=await listAssignedShipments(a,invitedOrg,inviter);
  assert.equal(assigned.length,1);
  assert.deepEqual(assigned[0].partners.map(partner=>partner.name),["Producer","Supplier"]);
+ assert.equal(assigned[0].partners.find(partner=>partner.id===allocatedProducer).farmName,"Partner Farm");
+ assert.equal(assigned[0].partners.find(partner=>partner.id===shipmentSupplier).farmName,null);
+ await a.query(`INSERT INTO charges(organization_id,shipment_id,producer_id,farm_name)
+   VALUES($1,$2,$3,'Another Farm')`,[invitedOrg,shipment.id,allocatedProducer]);
+ const ambiguous=await listAssignedShipments(a,invitedOrg,inviter);
+ assert.equal(ambiguous[0].partners.find(partner=>partner.id===allocatedProducer).farmName,null,
+   "multiple farms must remain a user input, not an arbitrary prefill");
  assert.equal((await listAssignedShipments(a,invitedOrg,randomUUID())).length,0);
  assert.equal((await listAssignedShipments(a,foreignOrg,inviter)).length,0);
  const completedPlot=randomUUID();

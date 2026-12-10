@@ -115,6 +115,44 @@ function fakeGeofenceRetryPool() {
   };
 }
 
+test("point plots round-trip through push and pull at 4 ha, but are rejected above 4 ha", async () => {
+  const fake = fakeGeofenceRetryPool();
+  fake.approve();
+  const app = await buildApp(config, fake.pool);
+  try {
+    const token = await signAccessToken(config, { userId, organizationId, role: "field_agent", tokenVersion: 0 });
+    const headers = { authorization: `Bearer ${token}` };
+    const point = { type: "Point", coordinates: [38.5, 7.5] };
+    const operation = {
+      id: operationId, idempotencyKey: "point-round-trip", entityId: plotId,
+      entityType: "plot", action: "upsert", createdAt: "2026-12-09T12:00:00.000Z",
+      payload: {
+        id: plotId, producer: "Producer", farmName: "Farm", areaHa: "4.0001", polygon: point,
+        capturedAt: "2026-12-09T12:00:00.000Z", updatedAt: "2026-12-09T12:00:00.000Z",
+      },
+    };
+    const rejected = await app.inject({
+      method: "POST", url: "/api/v1/sync/push", headers,
+      payload: { deviceId: "point-device", operations: [operation] },
+    });
+    assert.equal(rejected.statusCode, 400);
+    assert.equal(rejected.json().error.code, "POLYGON_REQUIRED");
+    operation.payload.areaHa = "4";
+    const accepted = await app.inject({
+      method: "POST", url: "/api/v1/sync/push", headers,
+      payload: { deviceId: "point-device", operations: [operation] },
+    });
+    assert.equal(accepted.statusCode, 200);
+    assert.deepEqual(accepted.json().data.accepted, [operationId]);
+    const pulled = await app.inject({ method: "GET", url: "/api/v1/sync/pull?cursor=0", headers });
+    assert.equal(pulled.statusCode, 200);
+    assert.deepEqual(pulled.json().data.changes[0].entity.polygon, point);
+    assert.equal(pulled.json().data.changes[0].entity.areaHa, "4");
+  } finally {
+    await app.close();
+  }
+});
+
 test("the identical geofence-blocked sync retry is accepted after approval and pulled as approved", async () => {
   const fake = fakeGeofenceRetryPool();
   const app = await buildApp(config, fake.pool);

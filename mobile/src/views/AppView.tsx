@@ -44,6 +44,9 @@ import {
   createUuid,
   evaluatePlotGeofence,
   parsePolygon,
+  polygonAreaHa,
+  captureGeometry,
+  type PlotGeometry,
   type GeoJsonPolygon,
   type GpsTrackPoint,
   type AssignedPartner,
@@ -689,6 +692,23 @@ function PlotsScreen({
   const uploadedDocuments = state.documents.filter((document) => document.status === "uploaded");
   const selectedShipment = shipments.find((shipment) => shipment.id === selectedShipmentId) ?? null;
   const iosSelection = Platform.OS === "ios" ? assignedSelection : null;
+  const partnerProducer = iosSelection?.partner.name.trim() ?? "";
+  const partnerFarm = iosSelection?.partner.farmName?.trim() ?? "";
+  const partnerRegion = iosSelection?.partner.region.trim() ?? "";
+  const partnerArea = iosSelection?.partner.areaHa?.trim() ?? "";
+  const effectiveProducer = partnerProducer || producer.trim();
+  const effectiveFarm = partnerFarm || farm.trim();
+  const effectiveRegion = partnerRegion || region.trim();
+  const effectiveArea = partnerArea || area.trim();
+  const computedAreaHa = useMemo(() => polygon ? polygonAreaHa(polygon) : null, [polygon]);
+  const enteredAreaHa = Number(effectiveArea.replace(",", "."));
+  function areaComparisonMessage(calculatedHa: number, declaredHa: number) {
+    return t.plots.areaComparison
+      .replace("{calculated}", calculatedHa.toFixed(4))
+      .replace("{declared}", declaredHa.toFixed(4))
+      .replace("{difference}", (calculatedHa - declaredHa).toFixed(4))
+      .replace("{percent}", ((calculatedHa - declaredHa) / declaredHa * 100).toFixed(1));
+  }
   const visiblePlots = Platform.OS === "ios"
     ? state.plots.filter((plot) => plot.syncStatus !== "synced" || !(state.syncedLocalPlotIds ?? []).includes(plot.id))
     : state.plots;
@@ -696,6 +716,16 @@ function PlotsScreen({
   useEffect(() => {
     setSupplierId(iosSelection?.partner.id ?? selectedShipment?.supplierId ?? selectedSupplierId ?? "");
   }, [selectedShipmentId, selectedShipment?.supplierId, selectedSupplierId, iosSelection?.partner.id]);
+
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    setProducer("");
+    setFarm("");
+    setRegion("");
+    setArea("");
+    setFieldErrors({});
+    resetCapture();
+  }, [iosSelection?.partner.id, iosSelection?.shipment.id]);
 
   useEffect(() => () => {
     watchRef.current?.remove();
@@ -909,11 +939,11 @@ function PlotsScreen({
   }
 
   function savePlot() {
-    const parsedArea = area.trim() ? Number(area.replace(",", ".")) : Number.NaN;
+    const parsedArea = effectiveArea ? Number(effectiveArea.replace(",", ".")) : Number.NaN;
     const nextFieldErrors = {
-      ...(!producer.trim() ? { producer: t.plots.producerRequired } : {}),
-      ...(!farm.trim() ? { farm: t.plots.farmRequired } : {}),
-      ...(!area.trim()
+      ...(!effectiveProducer ? { producer: t.plots.producerRequired } : {}),
+      ...(!effectiveFarm ? { farm: t.plots.farmRequired } : {}),
+      ...(!effectiveArea
         ? { area: t.plots.areaRequired }
         : !Number.isFinite(parsedArea) || parsedArea <= 0
           ? { area: t.plots.areaInvalid }
@@ -935,17 +965,22 @@ function PlotsScreen({
         nextPolygonError = t.plots.invalidPolygonDetail;
       }
     }
-    if (!polygonForSave) {
-      nextPolygonError ??= t.plots.polygonRequired;
+    let geometryForSave: PlotGeometry | null = polygonForSave;
+    if (!nextPolygonError) {
+      try {
+        geometryForSave = captureGeometry(polygonForSave, trackPoints, parsedArea, Platform.OS === "ios");
+      } catch {
+        nextPolygonError = Platform.OS === "ios" ? t.plots.geometryRequired : t.plots.polygonRequired;
+      }
     }
     setFieldErrors(nextFieldErrors);
     setPolygonError(nextPolygonError);
-    if (Object.keys(nextFieldErrors).length > 0 || !polygonForSave) {
+    if (Object.keys(nextFieldErrors).length > 0 || nextPolygonError || !geometryForSave) {
       return;
     }
     const now = new Date().toISOString();
     const localGeofenceResult = evaluatePlotGeofence(
-      polygonForSave,
+      geometryForSave,
       state.geofences.filter((item) => item.organizationId === organizationId),
     );
     const plot: Plot = {
@@ -954,11 +989,11 @@ function PlotsScreen({
       ...(iosSelection ? { shipmentId: iosSelection.shipment.id, completeAssignedPartner: true }
         : selectedShipment ? { shipmentId: selectedShipment.id } : {}),
       documentId: documentId || undefined,
-      producer: producer.trim(),
-      farmName: farm.trim(),
-      ...(region.trim() ? { region: region.trim() } : {}),
-      areaHa: parsedArea.toFixed(2),
-      polygon: polygonForSave,
+      producer: effectiveProducer,
+      farmName: effectiveFarm,
+      ...(effectiveRegion ? { region: effectiveRegion } : {}),
+      areaHa: Platform.OS === "ios" ? parsedArea.toFixed(4) : parsedArea.toFixed(2),
+      polygon: geometryForSave,
       trackPoints,
       localGeofenceResult,
       geofenceStatus: localGeofenceResult === "outside"
@@ -998,34 +1033,44 @@ function PlotsScreen({
     setGeoJsonText("");
     setGeoJsonImported(false);
     setFix(null);
-    Alert.alert(t.alerts.saved);
+    Alert.alert(t.alerts.saved, Platform.OS === "ios" && geometryForSave.type === "Polygon"
+      ? areaComparisonMessage(polygonAreaHa(geometryForSave), parsedArea)
+      : undefined);
   }
 
   return (
     <>
       <Section title={t.plots.title} description={t.plots.description} />
       <View style={styles.card}>
-        <Field label={t.plots.producer} value={producer} onChangeText={(value) => {
+        {!partnerProducer ? <Field label={t.plots.producer} value={producer} onChangeText={(value) => {
           setProducer(value);
           setFieldErrors((current) => ({ ...current, producer: undefined }));
-        }} invalid={Boolean(fieldErrors.producer)} />
+        }} invalid={Boolean(fieldErrors.producer)} /> : null}
         {fieldErrors.producer ? <Text style={styles.errorText}>{fieldErrors.producer}</Text> : null}
-        <Field label={t.plots.farm} value={farm} onChangeText={(value) => {
+        {!partnerFarm ? <Field label={t.plots.farm} value={farm} onChangeText={(value) => {
           setFarm(value);
           setFieldErrors((current) => ({ ...current, farm: undefined }));
-        }} invalid={Boolean(fieldErrors.farm)} />
+        }} invalid={Boolean(fieldErrors.farm)} /> : null}
         {fieldErrors.farm ? <Text style={styles.errorText}>{fieldErrors.farm}</Text> : null}
-        {isAstertrace ? <Field label={t.common.region} value={region} onChangeText={(value) => setRegion(value.slice(0, 200))} /> : null}
-        <Field label={t.plots.area} value={area} onChangeText={(value) => {
+        {(isAstertrace || iosSelection) && !partnerRegion ? <Field label={t.common.region} value={region} onChangeText={(value) => setRegion(value.slice(0, 200))} /> : null}
+        {!partnerArea ? <Field label={t.plots.area} value={area} onChangeText={(value) => {
           setArea(value);
           setFieldErrors((current) => ({ ...current, area: undefined }));
-        }} keyboardType="decimal-pad" invalid={Boolean(fieldErrors.area)} />
+        }} keyboardType="decimal-pad" invalid={Boolean(fieldErrors.area)} /> : null}
         {fieldErrors.area ? <Text style={styles.errorText}>{fieldErrors.area}</Text> : null}
         {iosSelection ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{iosSelection.partner.name}</Text>
             <Text style={styles.caption}>{iosSelection.partner.region} · {iosSelection.shipment.reference}</Text>
+            {partnerFarm ? <Text style={styles.caption}>{t.plots.farm}: {partnerFarm}</Text> : null}
+            {partnerArea ? <Text style={styles.caption}>{t.plots.area}: {partnerArea}</Text> : null}
           </View>
+        ) : null}
+        {Platform.OS === "ios" ? <Text style={styles.caption}>{t.plots.geometryRequired}</Text> : null}
+        {Platform.OS === "ios" && computedAreaHa !== null && effectiveArea && Number.isFinite(enteredAreaHa) && enteredAreaHa > 0 ? (
+          <Text accessibilityRole="text" style={styles.caption}>
+            {areaComparisonMessage(computedAreaHa, enteredAreaHa)}
+          </Text>
         ) : null}
         {!iosSelection && shipments.length > 0 ? <>
         <Text style={styles.fieldLabel}>{t.plots.selectedShipment}</Text>
@@ -1193,9 +1238,9 @@ function PlotsScreen({
           ) : (
             <PlotMapPreview
               offlineMapUri={offlineMapUri}
-              positions={plot.polygon.coordinates[0].slice(0, -1)}
+              positions={plot.polygon.type === "Point" ? [plot.polygon.coordinates] : plot.polygon.coordinates[0].slice(0, -1)}
               trackPoints={plot.trackPoints ?? []}
-              polygon={plot.polygon}
+              polygon={plot.polygon.type === "Polygon" ? plot.polygon : null}
               unavailableLabel={t.plots.mapUnavailable}
             />
           )}

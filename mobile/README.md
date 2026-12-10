@@ -28,8 +28,20 @@ und zugehöriger Sendung. Nach erfolgreicher Annahme eines zugehörigen Plots we
 der Partner für diese Sendung und der lokal erfasste Plot ausgeblendet, nicht gelöscht.
 Konflikte und fehlgeschlagene Synchronisierungen bleiben sichtbar. Die Fertigstellung
 gilt pro Benutzer und Sendung und wird serverseitig gespeichert. Für die Funktion
-müssen die Backend-Änderungen und Migrationen bis einschließlich 030 bereitgestellt
+müssen die Backend-Änderungen und Migrationen bis einschließlich 031 bereitgestellt
 sein; die bestehende organisationsweite Sendungs-API bleibt davon unberührt.
+
+Bereits verfügbare Partnerwerte werden übernommen und ihre Eingabefelder ausgeblendet.
+Name und Region kommen vom Partner; ein eindeutiger Farmname aus den Chargen der
+Sendung wird ebenfalls übernommen. Bei mehreren Farmen oder fehlenden Angaben
+bleibt die Eingabe sichtbar. Die Fläche bleibt editierbar, solange sie nicht
+als Partnerwert vorliegt; es wird kein Farmname oder Flächenwert erfunden.
+Unter iOS genügt bis einschließlich 4 ha genau ein GPS-Punkt, über 4 ha ist
+ein Polygon erforderlich. Polygonflächen werden lokal näherungsweise in Hektar
+berechnet (einschließlich Abzug von Löchern) und mit der angegebenen Fläche verglichen.
+Die Abweichung erscheint als reine Information und nochmals beim Speichern;
+sie ändert weder die angegebene Fläche noch blockiert sie das Speichern.
+Android behält die bisherige Polygonerfassung bei.
 
 `NOT_CONFIGURED` und eine fehlende API-URL werden immer als blockierende Fehler angezeigt und nie als Erfolg behandelt.
 

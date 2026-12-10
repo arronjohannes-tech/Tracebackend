@@ -27,4 +27,6 @@ test("exports a single GPS fix as a point and no features without data", () => {
   assert.deepEqual(organicMapGeoJson(null, [point(38, 9)]).features[0].geometry,
     { type: "Point", coordinates: [38, 9] });
   assert.deepEqual(organicMapGeoJson(null, []).features, []);
+  assert.deepEqual(organicMapGeoJson({ type: "Point", coordinates: [38, 9] }, []).features[0].geometry,
+    { type: "Point", coordinates: [38, 9] });
 });

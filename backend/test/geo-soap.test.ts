@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import type { AppConfig } from "../src/config.js";
-import { geometryHash, parsePolygon } from "../src/geo.js";
+import { geometryHash, parsePolygon, parsePlotGeometry } from "../src/geo.js";
 import { buildDdsEnvelope, EuSubmissionError, submitDds } from "../src/soap.js";
 
 const appConfig: AppConfig = {
@@ -26,6 +26,16 @@ const payload = {
   subjectId: "shipment<&>",
   organizationId: "b23815e3-8701-41bc-b0a4-168f07521dd5",
 };
+
+test("GPS point plots are range checked and allowed only through 4 hectares", () => {
+  const point = { type: "Point", coordinates: [38.5, 7.5] };
+  for (const area of [0.1, 3.9999, 4]) assert.deepEqual(parsePlotGeometry(point, area), point);
+  for (const area of [4.0001, 5, 0, Number.NaN]) assert.throws(() => parsePlotGeometry(point, area));
+  assert.throws(() => parsePlotGeometry({ type: "Point", coordinates: [181, 7] }, 1));
+  assert.throws(() => parsePlotGeometry({ type: "Point", coordinates: [38, 91] }, 1));
+  assert.throws(() => parsePlotGeometry({ type: "Point", coordinates: [38] }, 1));
+  assert.throws(() => parsePolygon(point), "organization geofences still require polygons");
+});
 
 test("GeoJSON polygons are range checked, closed, and deterministically hashed", () => {
   const polygon = parsePolygon({

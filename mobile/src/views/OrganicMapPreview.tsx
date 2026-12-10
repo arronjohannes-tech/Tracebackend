@@ -2,7 +2,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { useState } from "react";
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
-import type { GeoJsonPolygon, GpsTrackPoint } from "../domain";
+import type { PlotGeometry, GpsTrackPoint } from "../domain";
 import { createUuid } from "../domain";
 import type { Translation } from "../i18n";
 import { organicMapGeoJson } from "../organicMap";
@@ -12,7 +12,7 @@ export default function OrganicMapPreview({
   trackPoints,
   t,
 }: {
-  polygon: GeoJsonPolygon | null;
+  polygon: PlotGeometry | null;
   trackPoints: GpsTrackPoint[];
   t: Translation;
 }) {

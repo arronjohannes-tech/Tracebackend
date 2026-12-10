@@ -407,3 +407,22 @@ Database integration can be smoke-tested after migration with `GET /health`.
 charge assigned to the signed-in user or one of their user groups. Each result
 includes type-P partners from the shipment partner list and producer allocations,
 deduplicated per shipment. The endpoint is scoped to the selected organization.
+Partners also include `farmName` when the shipment's charges identify exactly
+one non-empty farm for that partner; otherwise it is `null` and the client asks
+for it. No arbitrary farm or area is inferred.
+
+Migration `031_plot_gps_points.sql` allows GeoJSON Point or Polygon plot geometry
+in the existing `polygon` property. A Point is accepted only for declared areas
+up to and including 4 hectares, enforced by sync validation and a database check.
+Geofences remain polygons; point violations and geometry history retain the
+original point rather than a fabricated boundary. A point has no computed area;
+its area comparison is pending. Polygon-only satellite analyses still require
+an actual boundary and report their existing geometry error for point plots.
+Existing polygons and their declared areas are not modified by the migration.
+The existing plot risk trigger is recreated transactionally without changing
+its definition. To validate the migration against an isolated PostGIS copy,
+set `TEST_POSTGIS_DATABASE_URL` and run
+`node --import tsx --test test/plot-point-postgis.test.ts`.
+The test verifies unchanged record digests and triggers, the exact 4-ha
+boundary, point geometry history and point geofence checks; all test writes
+and DDL are rolled back.

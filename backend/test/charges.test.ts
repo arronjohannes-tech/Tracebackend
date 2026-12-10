@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
+import type { InjectOptions } from "fastify";
 import type { Pool, PoolClient, QueryResult } from "pg";
 import { buildApp } from "../src/application.js";
 import type { AppConfig } from "../src/config.js";
@@ -127,7 +128,7 @@ function fakePool(
 
 async function request(
   role: Role,
-  options: { method: "GET" | "PATCH"; url: string; payload?: unknown },
+  options: Pick<InjectOptions, "method" | "url" | "payload">,
 ) {
   const calls: Array<{ text: string; values: unknown[] }> = [];
   const app = await buildApp(config, fakePool(role, calls));
@@ -139,9 +140,7 @@ async function request(
   });
   try {
     const response = await app.inject({
-      method: options.method,
-      url: options.url,
-      payload: options.payload,
+      ...options,
       headers: { authorization: `Bearer ${accessToken}` },
     });
     return { response, calls };

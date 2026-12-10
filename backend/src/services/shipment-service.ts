@@ -97,14 +97,6 @@ export function createShipmentService(pool: Pool) {
                         productId: product.productId,
                         quantityKg: product.quantityKg,
                     })) ?? [],
-                    producerAllocations: current.producerAllocations?.map((item) => ({
-                        producerId: item.producerId,
-                        quantityKg: item.quantityKg,
-                        farms: (item.farms ?? []).map((farm) => ({
-                            farmName: farm.farmName,
-                            quantityKg: farm.quantityKg,
-                        })),
-                    })) ?? [],
                     originCountry: current.originCountry,
                     originRegion: current.originRegion,
                     destination: current.destination,

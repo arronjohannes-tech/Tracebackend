@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { queryMany } from "../db.js";
 import { validatePlot } from "../domain/plot-validation.js";
+import type { PlotGeometry } from "../types.js";
 
 type PlotRow = {
     id: string;
@@ -16,7 +17,7 @@ type PlotRow = {
     revision: number;
     captured_at: Date;
     source_updated_at: Date;
-    polygon: { type: "Polygon"; coordinates: number[][][] };
+    polygon: PlotGeometry;
     lat: number | null;
     lng: number | null;
     computed_area_ha: string | number | null;
@@ -66,7 +67,7 @@ export function plotDetailJson(row: PlotRow) {
         validation: validatePlot({
             geofenceStatus: row.geofence_status,
             areaHa,
-            computedAreaHa: Number(row.computed_area_ha ?? 0),
+            computedAreaHa: row.polygon.type === "Point" ? null : Number(row.computed_area_ha ?? 0),
             valid: row.valid,
             simple: row.simple,
             duplicateCount: Number(row.duplicate_count),
@@ -88,6 +89,7 @@ export async function listPlots(client: PoolClient, organizationId: string, plot
            (SELECT count(*)::int FROM plots o
              WHERE o.organization_id = p.organization_id AND o.id <> p.id
                AND o.polygon && p.polygon AND ST_Intersects(o.polygon, p.polygon)
+               AND GeometryType(o.polygon) = 'POLYGON' AND GeometryType(p.polygon) = 'POLYGON'
                AND ST_Area(ST_Intersection(o.polygon, p.polygon))
                    >= 0.9 * LEAST(ST_Area(o.polygon), ST_Area(p.polygon))) AS duplicate_count,
            eo.status AS eo_status, eo.phase AS eo_phase, eo.id AS eo_operation_id,

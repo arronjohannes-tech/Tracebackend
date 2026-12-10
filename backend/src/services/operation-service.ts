@@ -1,5 +1,5 @@
 import { createObjectStore } from "../infrastructure/object-store.js";
-import { geometryHash, parsePolygon } from "../geo.js";
+import { geometryHash, parsePlotGeometry } from "../geo.js";
 import * as repository from "../repositories/operation-repository.js";
 import { assertCanValidate, ddsPlotIds } from "../domain/dds.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -166,7 +166,7 @@ async function assertNoPendingGeofence(client: PoolClient, organizationId: strin
  const plotIds = ddsPlotIds(metadata);
  const plots = await repository.scopedPlotGeofences(client, organizationId, plotIds);
  if (plots.length !== plotIds.length) throw conflict("DDS_PLOT_NOT_FOUND", "All referenced plots must exist in this organization.");
- const pending = plots.filter(plot=>!plot.geofences_exist || (!plot.covered && !plot.approved_hashes.includes(geometryHash(parsePolygon(plot.polygon)))));
+ const pending = plots.filter(plot=>!plot.geofences_exist || (!plot.covered && !plot.approved_hashes.includes(geometryHash(parsePlotGeometry(plot.polygon)))));
  if (pending.length) throw conflict("GEOFENCE_REVIEW_REQUIRED", "The referenced plots require geofence review.", {plotIds:pending.map(plot=>plot.id)});
 }
 

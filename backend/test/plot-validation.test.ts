@@ -48,6 +48,12 @@ test("invalid geometry and duplicates are reported", () => {
   assert.deepEqual(duplicate, { state: "fail", count: 2 });
 });
 
+test("a point plot has no computed boundary area rather than a failed zero-area comparison", () => {
+  assert.deepEqual(validatePlot(input({ areaHa: 4, computedAreaHa: null })).area, {
+    state: "pending", storedHa: 4, computedHa: null,
+  });
+});
+
 test("only a real completed analysis counts as earth-observation evidence", () => {
   const state = (eoStatus: string | null, eoPhase: string | null = null) =>
     validatePlot(input({ eoStatus, eoPhase })).eo.state;

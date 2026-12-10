@@ -3,8 +3,8 @@ import type { Pool } from "pg";
 import { withContext } from "../db.js";
 import { writeAudit, type AuditContext } from "../audit.js";
 import { AppError, conflict } from "../errors.js";
-import { parsePolygon } from "../geo.js";
-import type { AuthContext, GeoJsonPolygon } from "../types.js";
+import { parsePlotGeometry } from "../geo.js";
+import type { AuthContext, PlotGeometry } from "../types.js";
 import type { PushOperation, GeofenceEvaluation, GeofenceViolationDetail } from "../domain/sync-contract.js";
 import * as repository from "../repositories/sync-repository.js";
 import { assertPermission, hasRole } from "../permissions.js";
@@ -26,11 +26,11 @@ export function createSyncService(pool: Pool) {
  async push(auth: AuthContext, audit: AuditContext, body: {deviceId: string; operations: PushOperation[]}) {
   const organizationId = requireOrganization(auth);
   if (!hasRole(auth, ["org_admin", "field_agent"])) throw new AppError(403, "FORBIDDEN", "This role cannot push mobile changes.");
-  const polygons = new Map<string, GeoJsonPolygon>();
+  const polygons = new Map<string, PlotGeometry>();
   for (const operation of body.operations) {
    assertPermission(auth, operation.entityType === "supplier" ? "suppliers" : "plots", true);
    if (operation.entityId !== operation.payload.id) throw conflict("ENTITY_ID_MISMATCH", "Operation entityId must equal payload.id.");
-   if (operation.entityType === "plot") polygons.set(operation.id, parsePolygon(operation.payload.polygon));
+   if (operation.entityType === "plot") polygons.set(operation.id, parsePlotGeometry(operation.payload.polygon, Number(operation.payload.areaHa)));
   }
   const result = await withContext(pool, auth, async client => {
    // Acquire before row locks and sequence assignment; held until commit.

@@ -27,6 +27,8 @@ export type GeoJsonPolygon = {
   coordinates: number[][][];
 };
 
+export type PlotGeometry = GeoJsonPolygon | { type: "Point"; coordinates: [number, number] };
+
 declare module "fastify" {
   interface FastifyRequest {
     auth: AuthContext | null;

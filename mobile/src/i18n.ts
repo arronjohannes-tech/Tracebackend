@@ -128,6 +128,8 @@ export type Translation = {
     areaRequired: string;
     areaInvalid: string;
     polygonRequired: string;
+    geometryRequired: string;
+    areaComparison: string;
     invalidPolygonDetail: string;
     polygonHint: string;
     capturePoint: string;
@@ -289,6 +291,8 @@ export const translations = {
       areaRequired: "Bitte die Fläche in Hektar eingeben.",
       areaInvalid: "Die Fläche muss eine Zahl größer als 0 sein.",
       polygonRequired: "Bitte ein GeoJSON-Polygon übernehmen oder mindestens drei GPS-Punkte erfassen.",
+      geometryRequired: "Bis einschließlich 4 ha genügt ein GPS-Punkt. Über 4 ha ist ein Polygon erforderlich.",
+      areaComparison: "Info: Polygon {calculated} ha; angegeben {declared} ha; Abweichung {difference} ha ({percent} %). Nur Information, keine Auswirkung auf das Speichern.",
       invalidPolygonDetail: "GeoJSON muss ein Polygon enthalten. Koordinaten als [Längengrad, Breitengrad] angeben; mindestens drei verschiedene Punkte verwenden und den ersten Punkt am Ende wiederholen.",
       polygonHint: "GeoJSON Polygon mit Koordinaten [Längengrad, Breitengrad]. GPS-Punkte werden beim Speichern automatisch zu einem Polygon geschlossen.",
       capturePoint: "GPS-Punkt hinzufügen", pointCount: "Punkte", polygonJson: "GeoJSON Polygon",
@@ -421,6 +425,8 @@ export const translations = {
       areaRequired: "Enter the area in hectares.",
       areaInvalid: "Area must be a number greater than 0.",
       polygonRequired: "Apply a GeoJSON Polygon or capture at least three GPS points.",
+      geometryRequired: "One GPS point is sufficient up to and including 4 ha. Above 4 ha a polygon is required.",
+      areaComparison: "Info: polygon {calculated} ha; declared {declared} ha; difference {difference} ha ({percent}%). Informational only; saving is unaffected.",
       invalidPolygonDetail: "GeoJSON must contain a Polygon. Use coordinates as [longitude, latitude], include at least three distinct points, and repeat the first point at the end.",
       polygonHint: "GeoJSON Polygon coordinates use [longitude, latitude]. GPS points are automatically closed into a polygon when saved.",
       capturePoint: "Add GPS point", pointCount: "Points", polygonJson: "GeoJSON Polygon",
@@ -553,6 +559,8 @@ export const translations = {
       areaRequired: "ስፋቱን በሄክታር ያስገቡ።",
       areaInvalid: "ስፋቱ ከ0 በላይ የሆነ ቁጥር መሆን አለበት።",
       polygonRequired: "GeoJSON Polygon ይተግብሩ ወይም ቢያንስ ሶስት የGPS ነጥቦችን ይመዝግቡ።",
+      geometryRequired: "እስከ 4 ሄክታር አንድ የGPS ነጥብ በቂ ነው። ከ4 ሄክታር በላይ ፖሊጎን ያስፈልጋል።",
+      areaComparison: "መረጃ፦ ፖሊጎን {calculated} ha፤ የተገለጸ {declared} ha፤ ልዩነት {difference} ha ({percent}%)። መረጃ ብቻ፣ ማስቀመጥን አይከለክልም።",
       invalidPolygonDetail: "GeoJSON Polygon መያዝ አለበት። ኮርዲኔቶችን [ኬንትሮስ፣ ኬክሮስ] ቅርጽ ይጠቀሙ፤ ቢያንስ ሶስት የተለያዩ ነጥቦችን ያስገቡና የመጀመሪያውን በመጨረሻ ይድገሙ።",
       polygonHint: "GeoJSON Polygon ኮርዲኔቶች [ኬንትሮስ፣ ኬክሮስ] ናቸው። የGPS ነጥቦች ሲቀመጡ ወደ Polygon ይዘጋሉ።",
       polygonJson: "GeoJSON Polygon", importGeoJson: "GeoJSON አስገባ", applyGeoJson: "GeoJSON ተግብር",
@@ -685,6 +693,8 @@ export const translations = {
       areaRequired: "ስፍሓት ብሄክታር ኣእትዉ።",
       areaInvalid: "ስፍሓት ካብ 0 ዝዓቢ ቁጽሪ ክኸውን ኣለዎ።",
       polygonRequired: "GeoJSON Polygon ተግብሩ ወይ እንተወሓደ ሰለስተ ነጥብታት GPS መዝግቡ።",
+      geometryRequired: "ክሳብ 4 ሄክታር ሓደ ነጥቢ GPS ይኣክል። ልዕሊ 4 ሄክታር ፖሊጎን የድሊ።",
+      areaComparison: "ሓበሬታ፦ ፖሊጎን {calculated} ha፤ ዝተገልጸ {declared} ha፤ ፍልልይ {difference} ha ({percent}%)። ሓበሬታ ጥራይ፣ ምዕቃብ ኣይክልክልን።",
       invalidPolygonDetail: "GeoJSON Polygon ክሕዝ ኣለዎ። ኮርዲኔት [ንውሓት፣ ላቲቱድ] ተጠቐሙ፤ እንተወሓደ ሰለስተ ዝተፈላለዩ ነጥብታት ኣእትዉን እቲ ቀዳማይ ኣብ መወዳእታ ድገሙን።",
       polygonHint: "GeoJSON Polygon ኮርዲኔት [ንውሓት፣ ላቲቱድ] ይጥቀም። ነጥብታት GPS ኣብ ግዜ ምቕማጥ ናብ Polygon ይዕጸዉ።",
       polygonJson: "GeoJSON Polygon", importGeoJson: "GeoJSON ኣእቱ", applyGeoJson: "GeoJSON ተግብር",
@@ -817,6 +827,8 @@ export const translations = {
       producerRequired: "Maqaa oomishtuu galchi.", farmRequired: "Maqaa lafaa yookaan qonnaa galchi.",
       areaRequired: "Bal'ina hektaaraan galchi.", areaInvalid: "Bal'inni lakkoofsa 0 caalu ta'uu qaba.",
       polygonRequired: "Poligoonii GeoJSON fayyadami yookaan yoo xiqqaate tuqaalee GPS sadii galmeessi.",
+      geometryRequired: "Hanga hektaara 4 dabalatee tuqaan GPS tokko gaha. Hektaara 4 ol poligooniin dirqama.",
+      areaComparison: "Odeeffannoo: poligoonii {calculated} ha; galmaa'e {declared} ha; garaagarummaa {difference} ha ({percent}%). Odeeffannoo qofa; kuusuu hin dhorku.",
       invalidPolygonDetail: "GeoJSON poligoonii qabaachuu qaba. Qindoomina [longitude, latitude] fayyadami; tuqaalee adda addaa sadii qabaadhu, tuqaa jalqabaa dhuma irratti irra deebi'i.",
       polygonHint: "Qindoominni GeoJSON [longitude, latitude] fayyadama. Tuqaaleen GPS yeroo kuufaman poligooniitti cufamu.",
       capturePoint: "Tuqaa GPS dabali", pointCount: "Tuqaalee", polygonJson: "Poligoonii GeoJSON",

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { badRequest } from "./errors.js";
-import type { GeoJsonPolygon } from "./types.js";
+import type { GeoJsonPolygon, PlotGeometry } from "./types.js";
 
 const position = z.tuple([
   z.number().min(-180).max(180),
@@ -33,6 +33,18 @@ export function parsePolygon(value: unknown): GeoJsonPolygon {
   return parsed.data;
 }
 
-export function geometryHash(polygon: GeoJsonPolygon): string {
+export function parsePlotGeometry(value: unknown, areaHa?: number): PlotGeometry {
+  if (value && typeof value === "object" && "type" in value && value.type === "Point") {
+    const parsed = z.object({ type: z.literal("Point"), coordinates: position }).safeParse(value);
+    if (!parsed.success) throw badRequest("INVALID_GEOMETRY", "A valid GPS point is required.");
+    if (areaHa !== undefined && (!Number.isFinite(areaHa) || areaHa <= 0 || areaHa > 4)) {
+      throw badRequest("POLYGON_REQUIRED", "Plots larger than 4 ha require a polygon.");
+    }
+    return parsed.data;
+  }
+  return parsePolygon(value);
+}
+
+export function geometryHash(polygon: PlotGeometry): string {
   return createHash("sha256").update(JSON.stringify(polygon)).digest("hex");
 }

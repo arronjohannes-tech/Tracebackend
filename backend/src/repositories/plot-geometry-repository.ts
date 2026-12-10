@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { queryMany, queryOne } from "../db.js";
-import type { GeoJsonPolygon } from "../types.js";
+import type { GeoJsonPolygon, PlotGeometry } from "../types.js";
 
 export type StoredTrackPoint = {
     position: [number, number];
@@ -12,7 +12,7 @@ export type LockedPlot = {
     id: string;
     revision: number;
     area_ha: string;
-    polygon: GeoJsonPolygon;
+    polygon: PlotGeometry;
     track_points: StoredTrackPoint[];
 };
 
@@ -21,7 +21,7 @@ type VersionRow = {
     source: "mobile" | "tracehub";
     note: string;
     area_ha: string;
-    polygon: GeoJsonPolygon;
+    polygon: PlotGeometry;
     created_by_name: string | null;
     created_at: Date;
 };

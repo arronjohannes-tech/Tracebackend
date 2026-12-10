@@ -3,7 +3,7 @@ export type CheckState = "ok" | "fail" | "pending";
 export type PlotValidationInput = {
     geofenceStatus: string;
     areaHa: number;
-    computedAreaHa: number;
+    computedAreaHa: number | null;
     valid: boolean;
     simple: boolean;
     duplicateCount: number;
@@ -13,7 +13,7 @@ export type PlotValidationInput = {
 
 export type PlotValidation = {
     geofence: { state: CheckState; status: string };
-    area: { state: CheckState; storedHa: number; computedHa: number };
+    area: { state: CheckState; storedHa: number; computedHa: number | null };
     selfIntersection: { state: CheckState };
     duplicate: { state: CheckState; count: number };
     eo: { state: CheckState; status: string | null };
@@ -48,7 +48,8 @@ export function validatePlot(input: PlotValidationInput): PlotValidation {
     return {
         geofence: { state: geofenceState(input.geofenceStatus), status: input.geofenceStatus },
         area: {
-            state: isAreaPlausible(input.areaHa, input.computedAreaHa) ? "ok" : "fail",
+            state: input.computedAreaHa === null ? "pending" :
+                isAreaPlausible(input.areaHa, input.computedAreaHa) ? "ok" : "fail",
             storedHa: input.areaHa,
             computedHa: input.computedAreaHa,
         },

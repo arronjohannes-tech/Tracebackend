@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import { queryOne, queryMany } from "../db.js";
 import { conflict } from "../errors.js";
 import { geometryHash } from "../geo.js";
-import type { GeoJsonPolygon } from "../types.js";
+import type { PlotGeometry } from "../types.js";
 import { versionMatches } from "../domain/sync.js";
 import { classifyGeofenceResult, type PushOperation, type GeofenceCheckResult, type GeofenceEvaluation } from "../domain/sync-contract.js";
 export function supplierJson(row: Record<string, unknown>) {
@@ -48,7 +48,7 @@ export async function checkGeofence(
   client: PoolClient,
   organizationId: string,
   operation: Pick<Extract<PushOperation, { entityType: "plot" }>, "entityId">,
-  polygon: GeoJsonPolygon,
+  polygon: PlotGeometry,
 ): Promise<GeofenceCheckResult> {
   const hash = geometryHash(polygon);
   const check = await queryOne<{ geofences_exist: boolean; covered: boolean; approved: boolean }>(
@@ -167,7 +167,7 @@ export async function applyPlot(
   client: PoolClient,
   organizationId: string,
   operation: Extract<PushOperation, { entityType: "plot" }>,
-  polygon: GeoJsonPolygon,
+  polygon: PlotGeometry,
   geofence: GeofenceEvaluation,
 ) {
   const existing = await queryOne<Record<string, unknown>>(client,

@@ -34,6 +34,9 @@ export default function PlotMapPreview({
       showsCompass
       toolbarEnabled={false}
     >
+      {!polygon && trackPoints.length === 0 && positions.length === 1 ? (
+        <Marker coordinate={{ longitude: positions[0][0], latitude: positions[0][1] }} />
+      ) : null}
       {trackPoints.length > 1 ? (
         <Polyline
           coordinates={trackPoints.map(({ position }) => ({

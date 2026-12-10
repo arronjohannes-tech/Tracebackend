@@ -1,4 +1,4 @@
-import type { GeoJsonPolygon, GpsTrackPoint, Position } from "./domain";
+import type { PlotGeometry, GpsTrackPoint, Position } from "./domain";
 
 type MapFeature = {
   type: "Feature";
@@ -6,9 +6,12 @@ type MapFeature = {
   geometry: { type: "Point"; coordinates: Position } | { type: "LineString"; coordinates: Position[] };
 };
 
-export function organicMapGeoJson(polygon: GeoJsonPolygon | null, trackPoints: GpsTrackPoint[]) {
+export function organicMapGeoJson(polygon: PlotGeometry | null, trackPoints: GpsTrackPoint[]) {
   const features: MapFeature[] = [];
-  for (const ring of polygon?.coordinates ?? []) {
+  if (polygon?.type === "Point") {
+    features.push({ type: "Feature", properties: {}, geometry: polygon });
+  }
+  for (const ring of polygon?.type === "Polygon" ? polygon.coordinates : []) {
     features.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: ring } });
   }
   const positions = trackPoints.map(({ position }) => position);

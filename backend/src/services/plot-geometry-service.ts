@@ -73,7 +73,9 @@ export function createPlotGeometryService(pool: Pool) {
                     source: "mobile", note: "", userId: null, areaHa: current.area_ha,
                     trackPoints, fromPlot: true,
                 });
-                const nextTrackPoints = alignTrackPoints(current.polygon.coordinates[0]!, polygon.coordinates[0]!, trackPoints);
+                const nextTrackPoints = current.polygon.type === "Polygon"
+                    ? alignTrackPoints(current.polygon.coordinates[0]!, polygon.coordinates[0]!, trackPoints)
+                    : trackPoints;
                 const fence = await checkGeofence(client, organizationId, { entityId: plotId }, polygon);
                 const row = await geometry.updatePlotGeometry(client, organizationId, plotId, {
                     polygon,

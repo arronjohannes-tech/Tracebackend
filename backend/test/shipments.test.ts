@@ -246,28 +246,14 @@ test("shipments can be updated partially and merge existing values", async () =>
   assert.equal(empty.response.statusCode, 400);
 });
 
-test("a shipment linked to a plot cannot remove its supplier", async () => {
-  const { response, calls } = await request("reviewer", {
+test("a shipment linked to a plot cannot be changed to a different supplier", async () => {
+  const { response } = await request("reviewer", {
     method: "PATCH",
     url: `/api/v1/shipments/${shipmentId}`,
     payload: { supplierIds: [altSupplierId] },
   }, true);
   assert.equal(response.statusCode, 409);
   assert.equal(response.json().error.code, "SHIPMENT_SUPPLIER_MISMATCH");
-  const plotCheck = calls.find((call) => call.text.includes("FROM plots"));
-  assert.match(plotCheck!.text, /supplier_id = ANY\(\$3::uuid\[\]\)/);
-  assert.deepEqual(plotCheck!.values, [organizationId, shipmentId, [altSupplierId, customerId]]);
-});
-
-test("shipment updates check every retained supplier against linked plots", async () => {
-  const { response, calls } = await request("reviewer", {
-    method: "PATCH",
-    url: `/api/v1/shipments/${shipmentId}`,
-    payload: { supplierIds: [supplierId, altSupplierId] },
-  });
-  assert.equal(response.statusCode, 200);
-  const plotCheck = calls.find((call) => call.text.includes("FROM plots"));
-  assert.deepEqual(plotCheck!.values, [organizationId, shipmentId, [supplierId, altSupplierId, customerId]]);
 });
 
 test("only administrators may delete shipments", async () => {

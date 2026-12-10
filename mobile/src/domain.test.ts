@@ -8,8 +8,48 @@ import {
   evaluatePlotGeofence,
   parsePolygon,
   pointInPolygon,
+  polygonAreaHa,
+  captureGeometry,
+  type GpsTrackPoint,
   type OrganizationGeofence,
 } from "./domain";
+
+test("iOS capture accepts a single GPS point through 4 ha but requires a polygon above it", () => {
+  const points: GpsTrackPoint[] = [{
+    position: [38.5, 7.5], accuracyM: 3, capturedAt: "2026-12-09T12:00:00.000Z",
+  }];
+  for (const area of [0.1, 3.9999, 4]) {
+    assert.deepEqual(captureGeometry(null, points, area, true), { type: "Point", coordinates: [38.5, 7.5] });
+  }
+  for (const area of [4.0001, 5, 0, Number.NaN]) {
+    assert.throws(() => captureGeometry(null, points, area, true));
+  }
+  assert.throws(() => captureGeometry(null, [], 1, true));
+  assert.throws(() => captureGeometry(null, points, 1, false));
+  assert.throws(() => captureGeometry(null, [...points, ...points], 1, true));
+  assert.throws(() => captureGeometry(null, [{ ...points[0], position: [181, 7] }], 1, true));
+});
+
+test("polygon area is in hectares, independent of winding, and subtracts holes", () => {
+  const square = closePolygon([[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001]]);
+  const measured = polygonAreaHa(square);
+  assert.ok(Math.abs(measured - 1.2364346) < 0.00001);
+  assert.ok(Math.abs(polygonAreaHa({ ...square, coordinates: [square.coordinates[0].toReversed()] }) - measured) < 1e-8);
+  const hole = closePolygon([[0.00025, 0.00025], [0.00075, 0.00025], [0.00075, 0.00075], [0.00025, 0.00075]]);
+  const withHole = { ...square, coordinates: [...square.coordinates, ...hole.coordinates] };
+  assert.ok(Math.abs(polygonAreaHa(withHole) - measured * 0.75) < 1e-6);
+  assert.equal(captureGeometry(square, [], 100, true), square, "area mismatch must not block or alter a polygon");
+});
+
+test("point plots participate in local geofence checks without inventing a boundary", () => {
+  const geofences: OrganizationGeofence[] = [{
+    id: "fence", organizationId: "org",
+    polygon: closePolygon([[0, 0], [10, 0], [10, 10], [0, 10]]),
+  }];
+  assert.equal(evaluatePlotGeofence({ type: "Point", coordinates: [2, 2] }, geofences), "inside");
+  assert.equal(evaluatePlotGeofence({ type: "Point", coordinates: [20, 20] }, geofences), "outside");
+  assert.equal(evaluatePlotGeofence({ type: "Point", coordinates: [2, 2] }, []), "pending");
+});
 
 test("closePolygon produces a closed GeoJSON polygon", () => {
   const polygon = closePolygon([

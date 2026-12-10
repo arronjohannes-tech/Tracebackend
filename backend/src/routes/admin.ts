@@ -564,7 +564,7 @@ export async function registerAdminRoutes(
               body.groupId,
               entry.sequenceId,
               memberKey,
-              body.mode === "equivalent" ? [] : entry.organizationRoles,
+              JSON.stringify(body.mode === "equivalent" ? [] : entry.organizationRoles),
             ],
           );
         }
